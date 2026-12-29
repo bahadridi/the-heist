@@ -1,0 +1,16 @@
+{
+  "name": "heist",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.js",
+    "start": "node build.js && node server.js",
+    "test": "node test/rules.js"
+  },
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "qrcode": "^1.5.4",
+    "three": "^0.188.0",
+    "ws": "^8.23.4"
+  }
+}

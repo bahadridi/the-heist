@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>What You See Is Real: The Heist</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+:root{--gold:#e0b050;--ink:#0b1020;--paper:#f0e7d2}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none;background:var(--ink);color:var(--paper);font:16px/1.4 "Segoe UI",system-ui,sans-serif;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#c{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
+#flash{position:fixed;inset:0;pointer-events:none;background:#ffe9b8;opacity:0}
+h1,h2,.big{font-family:"Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;font-weight:700;line-height:1.05}
+#top{position:fixed;left:0;right:0;top:calc(8px + env(safe-area-inset-top));display:flex;justify-content:center;align-items:center;gap:10px;pointer-events:none;padding:3px 12px;width:max-content;max-width:calc(100% - 200px);margin:0 auto;background:#07080c99;border-radius:8px}
+#clock{font:700 24px "Palatino Linotype",Palatino,Georgia,serif;font-variant-numeric:tabular-nums;padding:0 10px;text-align:center;text-shadow:0 1px 6px #000,0 0 2px #000}
+#clock.late{color:#ff9a5c}
+#rope{font-size:15px;font-weight:600;text-shadow:0 1px 5px #000,0 0 2px #000;font-variant-numeric:tabular-nums}#rope.on{color:#ffd98a;opacity:1}
+#who{display:flex;flex-wrap:wrap;gap:5px}
+#who .chip{text-shadow:0 1px 5px #000,0 0 2px #000}.chip{border-left:4px solid var(--c);padding:1px 8px;font-size:14px;font-weight:600;white-space:nowrap}
+.chip.off{opacity:.4}
+#news{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));font-size:14px;font-weight:600;pointer-events:none;text-shadow:0 1px 4px #000}
+#news p{margin-bottom:3px}
+#hint{position:fixed;left:50%;top:calc(56px + env(safe-area-inset-top));transform:translateX(-50%);width:max-content;max-width:min(440px,58vw);text-align:center;font-weight:600;padding:4px 12px;background:#07080c99;border-radius:8px;text-shadow:0 1px 6px #000,0 0 3px #000,0 0 14px #000;pointer-events:none;transition:opacity .25s}
+.pad{position:fixed;touch-action:none;border:0;border-radius:50%;display:grid;place-items:center;color:var(--paper);background:#07080c59;box-shadow:inset 0 0 0 1.5px #f0e7d24d;text-shadow:0 1px 4px #000;font:700 13px "Segoe UI",system-ui,sans-serif}
+.pad.down{transform:scale(.91)!important}.pad.wait{opacity:.5}
+#eye{right:calc(20px + env(safe-area-inset-right));bottom:calc(98px + env(safe-area-inset-bottom));width:88px;height:88px;font-size:14px}
+#eye svg.ring{position:absolute;inset:-5px;transform:rotate(-90deg)}
+#eye.ready{text-shadow:none;background:var(--gold);color:#1a1204;animation:beat .5s infinite alternate ease-in-out}
+#eye span{margin-top:-6px}
+#jump{right:calc(24px + env(safe-area-inset-right));bottom:calc(16px + env(safe-area-inset-bottom));width:70px;height:70px}
+#shove{right:calc(110px + env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom));width:70px;height:70px}
+#hand{right:calc(122px + env(safe-area-inset-right));bottom:calc(108px + env(safe-area-inset-bottom));width:70px;height:70px;background:#7d1a2ad0}
+#trick{right:calc(208px + env(safe-area-inset-right));bottom:calc(64px + env(safe-area-inset-bottom));width:66px;height:66px;background:#241a3ad0;line-height:1.1;text-align:center;font-size:12px}
+.tab{position:fixed;right:calc(14px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));min-height:44px;padding:0 14px;border:1px solid #e0b05088;border-radius:8px;background:#07080cb0;color:var(--paper);font:700 14px "Segoe UI",system-ui,sans-serif;cursor:pointer}.tab b{color:var(--gold)}
+#hud.done{display:none}
+#brief{margin-top:10px}#brief h3{font-size:17px;color:#ffd98a;margin-bottom:4px}#brief ul{list-style:none;padding:0}
+#who.many .chip span{display:none}#flawtip,#twistinfo,#check{font-size:14px;line-height:1.3;text-shadow:0 1px 4px #000,0 0 2px #000}#twistinfo{margin-top:-4px}#could{font-size:15px}.marks{display:flex;gap:5px}.marks .mark{flex:1}.mark[aria-pressed=true]{background:var(--paper);color:#1a1204}.mark.lie[aria-pressed=true]{background:#a32a3c;color:#fff}.lie .look{opacity:.55}#over .sheetlet{position:relative}#skip{position:absolute;right:14px;top:12px}#tally{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+#card{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;gap:14px;align-items:center;z-index:5;pointer-events:none}#card>*{pointer-events:auto}#pocket canvas{display:block;height:min(74vh,520px);border-radius:8px;box-shadow:0 10px 40px #000c;animation:deal .28s ease-out}@keyframes deal{from{transform:translateY(40px) rotate(-5deg);opacity:0}}
+#card .stack{width:176px;background:#07080cb0;border-radius:10px;padding:10px}#cardname{font:700 17px/1.2 "Palatino Linotype",Palatino,Georgia,serif;text-shadow:0 1px 5px #000}#card.big #pocket canvas{height:min(92vh,640px)}
+#book{position:fixed;inset:calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));max-width:880px;margin:auto;background:#0b1020f2;border:1px solid #e0b05066;border-radius:12px;padding:12px 16px;overflow:auto;z-index:4;display:flex;flex-direction:column;gap:8px}#book header{display:flex;justify-content:space-between;align-items:center}#book h2{font-size:22px}
+#pages{display:flex;flex:none;gap:10px;overflow-x:auto;padding-bottom:4px}.page{flex:none;display:flex;flex-direction:column;gap:5px}.look{border:0;padding:0;background:none;cursor:pointer}.look canvas{display:block;height:clamp(112px,31vh,230px);border-radius:5px}.mark{min-height:40px;border:0;border-radius:6px;background:#26304a;color:var(--paper);font:700 13px "Segoe UI",system-ui,sans-serif;cursor:pointer}
+#suspects{display:flex;gap:6px;flex-wrap:wrap}.suspect canvas{width:clamp(48px,14vh,72px);display:block}.suspect{position:relative}.out{opacity:.28}.out::after{content:'';position:absolute;left:8%;right:8%;top:50%;height:3px;background:#ff8a7a;transform:rotate(-38deg)}#clash{color:#ffb59a;font-weight:600;min-height:20px}
+#over .sheetlet{margin:10px auto 0;width:min(760px,calc(100% - 24px));background:#0b1020e8;border:1px solid #e0b05066;border-radius:12px;padding:12px 16px;text-align:left;pointer-events:auto;text-shadow:none}#truth{display:flex;align-items:center;gap:10px;font-weight:700}#truth canvas{width:64px}#trail{list-style:none;padding:0;display:grid;grid-template-columns:repeat(3,1fr);gap:8px;font-size:13px;margin:8px 0}#trail li{background:#161d33;border-radius:6px;padding:7px 9px;margin:0;font-size:13px}#trail b,#trail span,#trail em{display:block}#trail em{color:#ffb59a;font-style:normal;font-weight:600}#lies{color:#ffd98a;font-weight:600}
+@keyframes beat{to{transform:scale(1.1)}}
+#stick{position:fixed;width:120px;height:120px;margin:-60px;border-radius:50%;box-shadow:inset 0 0 0 1.5px #f0e7d233;background:#07080c33;pointer-events:none;left:calc(92px + env(safe-area-inset-left));top:calc(100% - 92px - env(safe-area-inset-bottom))}
+#stick i{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px;border-radius:50%;background:var(--paper);opacity:.45}
+.sheet{position:fixed;inset:0;margin:auto;width:min(720px,calc(100% - 24px));height:fit-content;max-height:calc(100% - 20px);overflow:auto;background:#0b1020e8;border:1px solid #e0b05066;border-radius:12px;padding:22px}
+.sheet h1{font-size:clamp(32px,6vw,46px)}.sheet h2{font-size:28px;margin-bottom:8px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-top:14px}
+.stack{display:flex;flex-direction:column;gap:9px}
+input{font:600 17px "Segoe UI",system-ui,sans-serif;padding:11px 12px;border-radius:8px;border:1px solid #f0e7d255;background:#161d33;color:var(--paper);width:100%;user-select:text;-webkit-user-select:text}
+#code{text-transform:uppercase}
+.btn{font:700 17px "Segoe UI",system-ui,sans-serif;padding:12px 16px;border:0;border-radius:8px;background:var(--gold);color:#1a1204;cursor:pointer}
+.btn.quiet{background:#26304a;color:var(--paper)}.btn:focus-visible,input:focus-visible{outline:3px solid #fff}
+#error{color:#ff9a8a;font-weight:600;min-height:22px}
+#qr svg{width:min(138px,32vh);border-radius:6px;display:block}
+#link{font-size:13px;word-break:break-all;user-select:text;-webkit-user-select:text}
+.sheet li{margin:0 0 6px;padding:0}.sheet ol{padding-left:20px}
+#board{list-style:none;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:5px}#board li,#score li{margin:0}#board li{display:flex;justify-content:space-between;border-left:6px solid var(--c);padding:7px 12px;background:#161d33;font-weight:600}
+.row{display:flex;gap:8px}.row>*{flex:1}
+#over{position:fixed;left:0;right:0;top:calc(8px + env(safe-area-inset-top));max-height:calc(100% - 16px);overflow:auto;z-index:6;text-align:center;pointer-events:none;text-shadow:0 2px 14px #000}
+#shout{position:fixed;left:0;right:0;top:27%;text-align:center;pointer-events:none;font-weight:600;text-shadow:0 2px 12px #000,0 0 4px #000}#shout .big{font-size:clamp(26px,5.4vw,48px);animation:pop .25s ease-out}#shout.small{top:21%}#shout.small .big{font-size:20px}@keyframes pop{from{transform:scale(1.25);opacity:0}}
+#over .big{font-size:clamp(24px,4.4vw,42px)}
+@media(max-width:560px){.reading .pad,.reading #stick{display:none}#trick{right:calc(122px + env(safe-area-inset-right));bottom:calc(186px + env(safe-area-inset-bottom))}#top{max-width:none;width:auto;background:none;gap:4px}#who{background:#07080c99;border-radius:8px;padding:3px 4px;gap:2px}#who .chip{font-size:13px;padding:1px 6px}#board{grid-template-columns:1fr 1fr}#who.many .chip{padding:1px 5px}#card{flex-direction:column}#pocket canvas{height:min(52vh,460px)}#card .stack{width:min(300px,86vw)}#trail{grid-template-columns:1fr 1fr}.cols{grid-template-columns:1fr}#hint{max-width:88vw;top:calc(118px + env(safe-area-inset-top))}#news{top:calc(178px + env(safe-area-inset-top))}#top{flex-direction:column;align-items:center}#who{justify-content:center}}
+@media(max-height:480px){#book{gap:4px;padding:8px 14px}#suspects{gap:4px}.suspect canvas{width:46px}.sheet{padding:14px 18px}.cols{margin-top:8px}#hint{font-size:14px;padding:5px 12px;top:calc(46px + env(safe-area-inset-top))}.sheet li{font-size:14px;margin-bottom:3px}}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas><div id="flash"></div>
+<div id="hud" hidden>
+  <div id="top"><div id="clock"></div><div id="rope"></div><div id="who"></div></div>
+  <div id="news"></div><div id="hint" role="status"></div>
+  <div id="stick"><i></i></div>
+  <button id="hand" class="pad" hidden>Take</button>
+  <button id="eye" class="pad"><svg class="ring" viewBox="0 0 98 98" fill="none" stroke-width="5"><circle cx="49" cy="49" r="45" stroke="#f0e7d233"/><circle id="fill" cx="49" cy="49" r="45" stroke="#e0b050" pathLength="100" stroke-dasharray="0 200"/></svg><svg width="38" height="30" viewBox="0 0 46 36" fill="none" stroke="currentColor" stroke-width="4"><path d="M4 18C10 7 17 4 23 4s13 3 19 14C36 29 29 32 23 32S10 29 4 18Z"/><circle cx="23" cy="18" r="6" fill="currentColor"/></svg><span id="verb"></span></button>
+  <button id="trick" class="pad" hidden>Lights out</button>
+  <button id="notes" class="tab">Clues <b id="count">0/6</b></button>
+  <button id="shove" class="pad">Shove</button>
+  <button id="jump" class="pad">Jump</button>
+</div>
+<div id="shout" hidden role="status"><div class="big" id="shouttext"></div><p id="shoutsub"></p></div>
+<div id="card" hidden><div id="pocket"></div><div class="stack"><p id="cardname"></p><p id="flawtip">Is it a lie? Check the cup's shadow, the corners, the moon and the fingers.</p><button id="away" class="btn">Keep it</button><button id="twist" class="btn quiet">Twist it</button><p id="twistinfo">The next reader sees the opposite</p></div></div>
+<div id="book" hidden><header><h2>Your clues</h2><button id="shut" class="btn quiet">Close</button></header><p id="empty">No clues yet. Look for the brass plates around the house.</p><p id="check">A lie has one mistake: the cup's shadow, the corners, the moon or the fingers.</p><div id="pages"></div><p id="clash"></p><h3 id="could">Could be real</h3><div id="suspects"></div></div>
+<div id="over" hidden><div class="big" id="overtext"></div><p id="oversub"></p><div class="sheetlet"><div id="truth"></div><div id="lies"></div><div id="tally"></div><ul id="trail"></ul><button id="skip" class="btn quiet">Continue</button></div></div>
+<section id="join" class="sheet">
+  <h1>The Heist</h1><p>Six masks. One is real. The clues are hidden by tricks of the eye, and your friends can twist them.</p>
+  <div class="cols"><div class="stack"><input id="name" maxlength="10" placeholder="Your name" autocomplete="off"><button id="create" class="btn">New game</button></div>
+  <div class="stack"><input id="code" maxlength="4" placeholder="Room code" autocomplete="off"><button id="enter" class="btn quiet">Join friends</button></div></div><p id="error" role="alert"></p>
+</section>
+<section id="lobby" class="sheet" hidden>
+  <div class="cols" style="margin:0"><div class="stack"><h2>Room <span id="rc"></span></h2><div id="qr"></div><p id="link"></p></div>
+  <div class="stack"><ul id="board"></ul><div class="row" id="bots"><button id="less" class="btn quiet">Remove rival</button><button id="more" class="btn quiet">Add rival</button></div><button id="start" class="btn">Start the night</button><p id="wait" hidden>Waiting for the host to start</p></div></div>
+  <div id="brief"><h3>Your mission: find the real mask and escape with it</h3><ul>
+  <li><b>Find clues.</b> Six masks, one is real. Tricks of the eye hide the clues.</li>
+  <li><b>Beware of false truths.</b> Friends can change a clue before you read it. Look for the mistake in the picture.</li>
+  <li><b>Trust nobody.</b> They can kill the lights, lock doors and shove the mask out of your hands.</li>
+  <li><b>Get out.</b> The rope drops after 2 minutes. Real mask +3, fake -2, fooling a friend +3.</li></ul></div>
+</section>
+<section id="final" class="sheet" hidden><h2 id="champ"></h2><ul id="score" style="list-style:none;padding:0"></ul><button id="again" class="btn" style="margin-top:12px">Play again</button></section>
+<script type="module">/*GAME*/</script>
+</body>
+</html>
