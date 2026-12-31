@@ -1,3 +1,4 @@
+import './guide.js';
 import assert from 'node:assert/strict';
 import { handle, seat, snapshot, table, tick } from '../match.js';
 import { spots } from '../src/rules.js';

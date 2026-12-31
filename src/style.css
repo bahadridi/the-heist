@@ -948,3 +948,120 @@ body:has(#focus:not([hidden])) #toast {
     font-size: 30px;
   }
 }
+
+#race {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 12px auto;
+  color: var(--gold);
+  font:
+    bold 16px Georgia,
+    serif;
+  padding: 10px 0;
+  border-block: 1px solid #cfa76955;
+}
+#race span {
+  max-width: 9ch;
+  text-align: center;
+}
+#race b {
+  font-size: 21px;
+  color: #80ccbd;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #race span {
+    animation: illuminate 1.2s ease-in-out both;
+  }
+  #race span:nth-of-type(2) {
+    animation-delay: 0.65s;
+  }
+  #race span:last-child {
+    animation-delay: 1.3s;
+  }
+  @keyframes illuminate {
+    0% {
+      opacity: 0.65;
+    }
+    45% {
+      color: white;
+      text-shadow: 0 0 10px #ffce66;
+      transform: translateY(-3px);
+    }
+    100% {
+      opacity: 1;
+    }
+  }
+  #coach {
+    animation: arrival 0.5s ease-out;
+  }
+  @keyframes arrival {
+    from {
+      opacity: 0;
+      translate: 0 6px;
+    }
+  }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  #race {
+    grid-column: 2;
+    margin: 0;
+    padding: 6px 0;
+    font-size: 14px;
+  }
+}
+#hud #map {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 10px;
+  line-height: 1.13;
+}
+#needle {
+  width: 30px;
+  flex: none;
+  color: var(--gold);
+}
+#map small {
+  display: block;
+  color: var(--gold);
+  font-size: 12px;
+  margin-top: 3px;
+}
+#hud #coach {
+  position: absolute;
+  pointer-events: none;
+  top: max(77px, calc(env(safe-area-inset-top) + 70px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 92vw;
+  text-align: center;
+  padding: 9px 15px;
+  background: #031519ef;
+  border: 1px solid #cca96088;
+  border-radius: 5px;
+  font-size: 13px;
+}
+#coach strong {
+  display: block;
+  color: var(--gold);
+  font:
+    bold 17px Georgia,
+    serif;
+  margin-bottom: 3px;
+}
+@media (max-width: 430px) {
+  #hud #map {
+    padding: 5px;
+    gap: 4px;
+    font-size: 12px;
+  }
+  #needle {
+    width: 22px;
+  }
+  #map small {
+    font-size: 11px;
+  }
+}

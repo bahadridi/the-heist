@@ -117,7 +117,7 @@ function pick(r, p, m, now) {
   const next = question(r, q.kind, hit ? 1 : q.step, q.assist, now);
   if (!hit) next.nextPick = now + 0.45;
   p.puzzles[p.panel] = next;
-  note(p, hit ? 'One more to master the trick!' : 'The house fooled you. Try again.');
+  note(p, hit ? 'One more round!' : 'The house fooled you. Try again.');
 }
 
 function repeat(r, p, now) {
@@ -213,7 +213,7 @@ function snap(r, p, i, now) {
       p.mirage.until = now + 30;
     }
     if (p.panel === 'model') p.panel = null;
-    note(p, 'Your arch is real. Escape through the north door!');
+    note(p, 'Cross the bridge. Look closely at the gate’s eye.');
   }
 }
 
@@ -248,8 +248,10 @@ function master(r, p) {
   note(
     p,
     p.solved.length === 1
-      ? 'Trick learned! Solve one other wing.'
-      : 'The dollhouse on the south terrace is ready.',
+      ? r.players.some((q) => q !== p && online(q))
+        ? 'One more wing to solve. Open Tricks to fool a friend.'
+        : 'One more wing to solve. Follow the arrow.'
+      : 'Both solved! Build the arch at the dollhouse.',
   );
 }
 
@@ -519,9 +521,9 @@ function crossing(r, now) {
           g.item +
           '. ' +
           (p.id === g.order[0] && g.wrong
-            ? 'You earned a forgery.'
+            ? 'Open Tricks to fool a friend.'
             : g.right.has(p.id)
-              ? 'You earned a forgery.'
+              ? 'Open Tricks to fool a friend.'
               : ''),
       );
     r.relay = null;

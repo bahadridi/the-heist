@@ -1,3 +1,5 @@
+import { beginGuide } from './guide.js';
+let guide;
 import { stagecraft, interactable, promptFor } from './stagecraft.js';
 import { record, replay, resetFilm } from './replay.js';
 import { drawGhost } from './ghost.js';
@@ -258,7 +260,7 @@ function receive(next) {
     }
     if (changed && state.phase === 'play') {
       cue(174, 0.8);
-      toast('Find two tricks. The brass compass always tells the truth.', 4200);
+      guide = beginGuide();
     }
     if (changed && state.phase === 'over') {
       cue(820, 1.5);
@@ -305,7 +307,7 @@ function receive(next) {
         ? 'Waiting for ' + player(state.host)?.name + ' to start.'
         : solo
           ? 'Invite friends with the QR code or try a solo run.'
-          : 'Find two tricks and build your exit. First through wins.',
+          : 'Your friends can plant fakes. Trust the gold arrow.',
     );
     return;
   }
@@ -343,10 +345,10 @@ function receive(next) {
   write(
     'goal',
     state.exit
-      ? 'Cross the skybridge'
+      ? 'Find the real gate'
       : state.solved.length >= 2
-        ? 'Open the dollhouse'
-        : 'Solve two wings · ' + state.solved.length + '/2',
+        ? 'Build the arch'
+        : 'Illusions ' + state.solved.length + '/2',
   );
   show('forge', true);
   write('forge', state.charges.length ? 'Tricks · ' + state.charges.length : 'Tricks');
@@ -372,11 +374,12 @@ $('help').onclick = () => {
   const root = sheet(
     'The rules',
     `
- <p><strong>1. Learn two tricks.</strong> Walk into any two wings. Step onto a glowing mark. Each race mixes motion, memory, colour and perspective. Check the map by tapping your objective.</p>
- <p><strong>2. Lie or investigate.</strong> Open Tricks to stage an illusion or call a bluff. Join opposite seal halves with a friend to earn a trick. A real painted door solves half a trick. Inspect a fake to catch its maker and borrow their eyes for 10 seconds. Fooling or catching earns one free dollhouse alignment per game.</p>
- <p><strong>The travelling ghost.</strong> The first guest sees a key or a rose. Guess right for an extra forgery. A wrong guess rewards the witness.</p>
- <p><strong>3. Build your way out.</strong> Return to the south terrace. Line up the lamp, balcony and stairs in the model. Stage a false gate before your last adjustment. Study the eye on the north gate before crossing.</p>
- <p>Move with your left thumb or WASD. Drag to look. Use E to interact, Space to jump and M for the map. Arrow keys also adjust puzzles.</p>`,
+ <p><strong>First through the real gate wins.</strong></p>
+<p>1. Follow the gold arrow to a puzzle. Solve one in each of two different wings.</p>
+<p>2. Return to the dollhouse and line up the pieces to make an arch.</p>
+<p>3. Cross the bridge. Study the eye on each gate before choosing.</p>
+<p>Tap the objective for a map. Open Tricks to fool a friend or call a bluff. Catch them and see through their eyes for ten seconds.</p>
+<p>Use the left stick or WASD to move. Drag to look. On keyboard, press E to interact and M for the map.</p>`,
   );
   button(root, sound ? 'Mute effects' : 'Enable sound', () => {
     $('sound').click();
@@ -718,6 +721,7 @@ function frame(now) {
         lastMove = now;
       }
       here = interactable(state, pose.p);
+      guide(state, pose, here, now);
       show('use', !!here);
       if (here)
         write('use', promptFor(state, here, actions) + (matchMedia('(pointer:fine)').matches ? ' · E' : ''));
