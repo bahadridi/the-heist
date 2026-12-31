@@ -1,39 +1,216 @@
-// Checks the house plan, then lets rival bots play whole matches at speed.
-import { spawn } from 'node:child_process';
-import WebSocket from 'ws';
-import * as W from '../src/shared.js';
-let bad = 0; const ok = (c, t) => { console.log((c ? 'ok   ' : 'FAIL ') + t); if (!c) bad++; };
-const all = W.solids([]), inside = (p, r = 0.12) => all.filter((b) => !b.rail && p[0] > b.x0 - r && p[0] < b.x1 + r && p[1] > b.y0 && p[1] < b.y1 && p[2] > b.z0 - r && p[2] < b.z1 + r);
-const base = { spot: {}, paint: 0, paintAt: 0, door: 0 };
-for (const e of W.EYES) e.spots.forEach((s, i) => {
-  const night = { ...base, spot: Object.fromEntries(W.EYES.map((q) => [q.id, q.id === e.id ? i : (i + 1) % 3])) }, f = W.fwd(s.yaw, s.pitch), a = W.aim(night, [], s.eye, f);
-  ok(!inside(s.eye).length && a.near === 1 && a.id === e.id, `${e.id} spot ${i + 1}: camera is free and lines up`);
-  const seen = e.homes.filter((h) => !all.some((b) => !b.rail && b.mat !== 'chandelier' && W.hits(b, s.eye, h.p.map((v, j) => v + (s.eye[j] - v) * 0.04)))).length;
-  ok(seen >= e.homes.length * 0.7, `${e.id} spot ${i + 1}: ${seen}/${e.homes.length} pieces in view`);
-});
-W.SPOTS.forEach((s, i) => { const free = [-1, -0.5, 0, 0.5, 1].filter((o) => { const a = s.open + o * (s.wide || 0.75), c = [s.at[0] + Math.sin(a) * 2.6, s.at[1] + 1.8, s.at[2] + Math.cos(a) * 2.6]; return !inside(c).length && !W.blockedView(c, [s.at[0], s.at[1] + 1.35, s.at[2]]); }).length; ok(free === 5, `mask place ${i + 1} (${s.room}) can be looked at`); });
-for (const [a, b] of W.links) { const p = W.nodes[a], q = W.nodes[b]; if (W.blockedView([p[0], p[1] + 1.2, p[2]], [q[0], q[1] + 1.2, q[2]])) ok(false, `path ${a}-${b} goes through a wall`); }
-ok(W.SPOTS.every((s) => !s.node || W.route('c0', s.node)), 'every reachable mask has a path');
-W.INK.forEach((q, i) => { const plan = { ink: i, msg: 0, stop: 0 }; ok(!inside(q.eye).length && W.clueView(plan, 0, {}, 'ink', q.eye, q.f) === 1, `broken writing ${i + 1} can be read`); });
-W.MESSAGE.forEach((m, i) => { const c = [0.5, 1.9, 13.6], im = [m[0], m[1], 2 * W.MIRROR.z - m[2]], d = im.map((v, j) => v - c[j]), n = Math.hypot(...d); ok(W.clueView({ msg: i }, 0, {}, 'mirror', c, d.map((v) => v / n)) === 1, `mirror message ${i + 1} can be read`); ok(!W.clueView({ msg: i }, 0, { mir: true }, 'mirror', c, d.map((v) => v / n)), `mirror message ${i + 1} is hidden in the dark`); });
-let good = 0; for (let i = 0; i < 400; i++) { const n = W.makeNight(Math.random), t = n.looks[n.real]; if (new Set(n.looks.map(String)).size === 6 && [0, 1, 2].every((k) => n.traits.filter((q) => q === k).length === 2) && n.looks.filter((l) => l.every((v, k) => v === t[k])).length === 1) good++; } ok(good === 400, 'every night has exactly one answer');
-let erase = 0; for (const l of [1, 2, 3]) for (let k = 0; k < 4; k++) for (let u = -9; u <= 9; u += 0.5) { const [x, z] = W.turn(k, u, -9.6), c = [x, W.LV[l] + 1.9, z]; for (const t of W.traps) { const d = t.at.map((v, i) => v - c[i]), n = Math.hypot(...d); const a = W.aim({ ...base, spot: { east: 0, west: 0, wall: 0, shelf: 0 } }, [], c, d.map((v) => v / n)); if (a.kind === 'erase' && a.id === t.id) erase++; } }
-ok(erase > 60, `${erase} places on the balconies can erase a floor`);
+import assert from 'node:assert/strict';
+import { handle, seat, snapshot, table, tick } from '../match.js';
+import { spots } from '../src/rules.js';
+import { exerciseSockets } from './duel.js';
 
-const PORT = 8300 + process.pid % 500, srv = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT, FAST: 8 }, stdio: ['ignore', 'pipe', 'inherit'] });
-await new Promise((r) => srv.stdout.once('data', r));
-const match = (n) => new Promise((done) => {
-  const ws = new WebSocket(`ws://localhost:${PORT}`), log = { nights: [], news: [], worst: 0 }; let seen = 0, last = -1, me;
-  ws.on('open', () => ws.send(JSON.stringify({ t: 'join', create: true, name: 'Watcher' })));
-  ws.on('message', (raw) => { const m = JSON.parse(raw); if (m.t === 'you') { me = m.id; for (let i = 0; i < 3; i++) ws.send('{"t":"bot","n":1}'); ws.send('{"t":"start"}'); ws.send('{bad'); return; } if (m.t !== 's') return;
-    for (const w of m.news) if (w.id > seen) { seen = w.id; log.news.push(w.text); }
-    for (const p of m.players) if (p.bot && (p.p.some((v) => !Number.isFinite(v)) || p.p[1] < -0.2)) log.worst++;
-    if (m.phase === 'over' && last !== m.night) { last = m.night; log.nights.push(m.winner ? 'escape' : 'sunrise'); log.twists = (log.twists || 0) + m.report.clues.reduce((a, c) => a + c.twists.length, 0); if (m.plan.real !== undefined) log.leak = true; }
-    if (m.phase === 'final' || (log.nights.length && process.env.QUICK)) { ws.close(); done(log); } });
-  setTimeout(() => done({ ...log, late: true }), 48000);
-});
-const games = await Promise.all([1, 2, 3, 4, 5, 6].map(match)); srv.kill();
-const nights = games.flatMap((g) => g.nights), news = games.flatMap((g) => g.news), count = (w) => news.filter((t) => t.includes(w)).length;
-console.log('nights:', nights.join(', ')); console.log('took', count('took a mask'), '| knocked', count('knocked'), '| twisted', games.reduce((a, g) => a + (g.twists || 0), 0), '| doors', count('slammed'), '| dark', count('went dark'), '| fakes taken out', count('took out a fake'));
-ok(nights.length >= 4, 'nights finish'); ok(nights.includes('escape'), 'someone can escape'); ok(games.every((g) => !g.worst), 'nobody leaves the world'); ok(!games.some((g) => g.leak), 'the answer stays on the server');
-process.exit(bad ? 1 : 0);
+// Deterministic simulation clock. Move to each station through actual hall doors.
+let t = 0;
+const room = table('CAFE', t);
+const guest = (name) => seat(room, name, { send() {} }, t);
+const a = guest('A'),
+  b = guest('B'),
+  c = guest('C'),
+  d = guest('D');
+const cmd = (p, action, data = {}) => handle(room, p, { t: action, ...data }, t);
+const use = (p, at) => cmd(p, 'use', { at });
+const state = (p) => snapshot(room, p, t);
+const drag = (p, values, release = true) => cmd(p, 'drag', { values, release });
+
+function walk(p, ...route) {
+  for (const point of route) {
+    const pos = typeof point === 'string' ? spots[point] : point;
+    const steps = Math.ceil(Math.hypot(...pos.map((x, i) => x - p.p[i])) / 1.45);
+    const start = p.p;
+    for (let i = 1; i <= steps; i++) {
+      t += 0.25;
+      const xyz = pos.map((x, j) => start[j] + ((x - start[j]) * i) / steps);
+      cmd(p, 'move', { p: xyz, yaw: 0, pitch: 0 });
+      assert.deepEqual(p.p, xyz);
+    }
+  }
+}
+
+function solve(p, wing) {
+  use(p, wing);
+  assert.equal(state(p).panel, wing);
+  const { targets } = state(p);
+  drag(p, [0, 0]);
+  assert(!state(p).solved.includes(wing));
+  drag(p, targets, false);
+  assert(!state(p).solved.includes(wing));
+  drag(p, targets);
+  assert(state(p).solved.includes(wing));
+  assert.equal(state(p).panel, null);
+}
+
+cmd(b, 'start');
+assert.equal(room.phase, 'lobby');
+cmd(a, 'start');
+assert.equal(room.phase, 'play');
+cmd(a, 'move', { p: spots.library, yaw: 0, pitch: 0 });
+assert.notDeepEqual(a.p, spots.library);
+use(a, 'library');
+assert.equal(state(a).panel, null);
+walk(a, 'model');
+use(a, 'model');
+assert.equal(state(a).panel, null);
+walk(a, 'library');
+solve(a, 'library');
+use(a, 'library');
+assert.deepEqual(state(a).charges, ['library']);
+assert.equal(state(a).panel, null);
+cmd(a, 'forge', { wing: 'library', target: b.id });
+assert.deepEqual(state(a).charges, []);
+assert.equal(state(b).offer, null);
+assert.equal(state(b).players.find((p) => p.id === a.id).solved, undefined);
+assert(!JSON.stringify(state(b)).includes(a.token));
+walk(b, 'door');
+use(b, 'door');
+assert.deepEqual(state(b).offer.flaw, 'library');
+assert(!('by' in state(b).offer));
+cmd(b, 'door', { choice: 'expose', flaw: 'library' });
+assert.equal(state(b).watch, 10);
+assert.equal(state(b).view, a.id);
+assert.equal(state(b).bonus, true);
+assert.deepEqual(state(a).log, []);
+walk(a, 'model', 'mirror');
+use(a, 'mirror');
+assert.deepEqual(state(b).targets, state(a).targets);
+drag(b, state(a).targets);
+assert.equal(state(a).panel, 'mirror');
+drag(a, state(a).targets);
+t += 10;
+tick(room, t);
+assert.equal(state(b).view, b.id);
+assert.equal(state(b).panel, null);
+assert.deepEqual(state(b).solved, []);
+console.log('OK  two wings, distance checks, private views, silent catch and expiry');
+
+cmd(a, 'forge', { wing: 'mirror', target: c.id });
+walk(c, 'door');
+use(c, 'door');
+assert.equal(state(c).offer.flaw, 'mirror');
+cmd(c, 'door', { choice: 'enter' });
+assert.equal(state(a).bonus, true);
+assert.equal(state(c).assist, false);
+assert.deepEqual(c.p, spots[state(c).panel]);
+drag(c, state(c).targets);
+
+assert.equal(state(b).doorReady, false);
+use(b, 'door');
+assert.equal(state(b).panel, null);
+walk(d, 'door');
+use(d, 'door');
+assert.equal(state(d).offer.flaw, null);
+cmd(d, 'door', { choice: 'expose', flaw: 'mirror' });
+assert.equal(state(d).panel, null);
+assert.equal(state(d).view, d.id);
+assert(!state(d).doorReady);
+walk(b, 'model', 'library');
+solve(b, 'library');
+walk(b, [0, 0, 0], 'door');
+assert(state(b).doorReady);
+use(b, 'door');
+cmd(b, 'door', { choice: 'enter' });
+assert.equal(state(b).assist, true);
+const trial = state(b);
+drag(b, [0, trial.targets[1]]);
+assert(state(b).solved.includes(trial.panel));
+console.log('OK  real/forged door transfer and locked shortcut axis');
+
+walk(a, 'model');
+use(a, 'model');
+assert.deepEqual(state(a).locks, [true, false, false]);
+drag(a, [0, 0, state(a).targets[2]]);
+assert.equal(state(a).pulse, 1);
+assert(state(c).open);
+assert(!state(b).exit);
+drag(a, [0, 0, 0]);
+assert.deepEqual(state(a).locks, [true, false, true]);
+assert.equal(state(a).pulse, 1);
+drag(a, state(a).targets);
+assert(state(a).exit);
+use(a, 'exit');
+assert.deepEqual(room.winners, []);
+walk(a, [0, 0, 14], 'passSouth');
+use(a, 'passSouth');
+assert.deepEqual(a.p, spots.passWest);
+use(a, 'passWest');
+assert.deepEqual(a.p, spots.passSouth);
+walk(a, [0, 0, 14], 'model', [0, 0, -9]);
+use(a, 'exit');
+tick(room, t);
+assert.equal(state(a).phase, 'over');
+assert.equal(state(c).winner, a.id);
+assert(state(c).log.some((line) => line.includes('fooled')));
+cmd(a, 'start');
+assert.equal(room.phase, 'play');
+assert.deepEqual(state(b).solved, []);
+assert.equal(state(b).bonus, false);
+assert(!state(a).open);
+assert(!state(a).exit);
+for (const p of [a, b]) {
+  walk(p, 'model', [12, 0, 2.4], 'gallery');
+  solve(p, 'gallery');
+  walk(p, [12, 0, 2.4], 'model', 'mirror');
+  solve(p, 'mirror');
+  walk(p, 'model');
+  use(p, 'model');
+  drag(p, state(p).targets);
+  walk(p, [0, 0, -9]);
+}
+use(b, 'exit');
+use(a, 'exit');
+tick(room, t);
+assert.deepEqual(state(c).winners, [b.id, a.id]);
+cmd(a, 'lobby');
+assert.equal(room.phase, 'lobby');
+console.log('OK  model snaps, shared passage, escape, replay, same-tick tie and lobby reset');
+
+cmd(a, 'start');
+assert.equal(new Set(room.secrets).size, 3);
+const hints = [
+  [[18.8, 0, -5], 0, 0],
+  [[9, 9, 0], 0, 1],
+  [[0, 0, 22], Math.PI, 0],
+  [[0, 0, 1], 0, -0.7],
+  [[-24.5, 0, 0], Math.PI / 2, 0],
+];
+const first = room.secrets[0];
+const [pos, yaw, pitch] = hints.find((args) => first.found(...args));
+a.p = b.p = pos;
+for (const p of [a, b]) cmd(p, 'move', { p: pos, yaw, pitch });
+assert(state(a).bonus);
+assert(!state(b).bonus);
+assert(!('secrets' in state(a)));
+assert.equal(room.secrets.length, 2);
+console.log('OK  secret pool, private award and one-shot trigger');
+
+t += 16;
+tick(room, t);
+assert(state(a).ghost.item);
+assert.equal(state(b).ghost.item, null);
+assert(!state(b).ghost.canGuess);
+const prop = state(a).ghost.item;
+t += 3;
+tick(room, t);
+assert(state(b).ghost.canGuess);
+cmd(b, 'guess', { item: prop });
+cmd(b, 'guess', { item: prop });
+assert.equal(state(b).charges.length, 1);
+cmd(c, 'guess', { item: prop === 'key' ? 'rose' : 'key' });
+assert.deepEqual(state(c).charges, []);
+t += 22;
+tick(room, t);
+assert.equal(state(a).charges.length, 1);
+assert.equal(state(a).ghost, null);
+console.log('OK  travelling ghost, hidden item, one guess and bluff rewards');
+await exerciseSockets();
+
+// An incoming win can be processed just after the current frame timestamp.
+const film = await import('../src/replay.js');
+const ctx = new Proxy({}, { get: () => () => {} });
+const canvas = { width: 740, height: 432, getContext: () => ctx };
+film.record(state(a));
+for (const stamp of [-80, 0, 1000, 18000]) film.replay(canvas, state(a), stamp);
+console.log('OK  replay first frame and wraparound');

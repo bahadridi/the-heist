@@ -1,6 +1,16 @@
 import { build } from 'esbuild';
 import { readFileSync, writeFileSync } from 'node:fs';
-const at = (p) => new URL(p, import.meta.url), out = await build({ entryPoints: ['src/main.js'], bundle: true, minify: true, format: 'esm', write: false });
+const read = (file) => readFileSync(new URL(file, import.meta.url), 'utf8');
+const out = await build({
+  entryPoints: ['src/main.js'],
+  bundle: true,
+  minify: true,
+  format: 'esm',
+  write: false,
+});
 const js = out.outputFiles[0].text.replaceAll('</script', '<\\/script');
-writeFileSync(at('heist.html'), readFileSync(at('src/page.html'), 'utf8').replace('/*GAME*/', () => js));
-console.log('built heist.html', Math.round(js.length / 1024) + ' KB');
+const html = read('src/page.html')
+  .replace('/*STYLE*/', () => read('src/style.css'))
+  .replace('/*GAME*/', () => js);
+writeFileSync(new URL('heist.html', import.meta.url), html);
+console.log('Built The House That Lies · ' + Math.round(html.length / 1024) + ' KiB');

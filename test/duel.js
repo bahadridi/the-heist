@@ -1,21 +1,83 @@
-// Two scripted players check the lying, shoving and scoring rules on a real server.
-import { spawn } from 'node:child_process'; import WebSocket from 'ws';
-const PORT = 8900 + process.pid % 400, srv = spawn(process.execPath, ['server.js'], { env: { ...process.env, PORT, FAST: 6 }, stdio: ['ignore', 'pipe', 'inherit'] }); await new Promise((r) => srv.stdout.once('data', r));
-let bad = 0; const ok = (v, t) => { console.log(v ? 'ok  ' : 'FAIL', t); if (!v) bad++; }, wait = (ms) => new Promise((r) => setTimeout(r, ms));
-const join = (o) => new Promise((done) => { const ws = new WebSocket(`ws://localhost:${PORT}`), me = { ws, pos: null, yaw: 0, send: (m) => ws.send(JSON.stringify(m)), mine: () => me.S.players.find((p) => p.id === me.id) }; ws.on('open', () => me.send({ t: 'join', ...o })); ws.on('message', (raw) => { const m = JSON.parse(raw); if (m.t === 'you') me.id = m.id; if (m.t === 's') { me.S = m; if (me.id) done(me); if (me.pos) me.send({ t: 'me', p: me.pos, yaw: me.yaw, run: 0, air: false, jump: me.mine().jump }); } }); });
-const go = async (q, p, yaw = 0) => { q.pos = p; q.yaw = yaw; await wait(180); }, until = async (f, ms = 30000) => { const t = Date.now(); while (!f() && Date.now() - t < ms) await wait(50); return !!f(); };
-const a = await join({ create: true, name: 'Ann' }), b = await join({ code: a.S.code, name: 'Ben' }); a.send({ t: 'start' }); await until(() => a.S.phase === 'play');
-const room = [12.5, 0, 19.3], read = async (q) => { q.send({ t: 'hand', k: 'read', id: 'giant' }); await wait(150); return Object.entries(q.mine().notes); };
-await go(a, room); const first = await read(a); ok(first.length === 1, 'Ann reads the clue'); const truth = first[0][1].value;
-a.send({ t: 'twist', id: 'giant' }); await wait(150); ok(a.mine().twists === 1, 'Ann twists it'); ok(!a.S.news.some((n) => /twist/.test(n.text)), 'nobody is told');
-const again = await read(a); ok(again.length === 1 && again[0][1].value === truth, 'her own lie does not replace her true note');
-await go(b, room); const lie = await read(b); ok(lie.length === 1 && lie[0][1].value === 1 - truth && lie[0][1].flaw !== null, 'Ben reads the lie, with a mistake in it'); ok(!('liar' in lie[0][1]) && a.S.plan.real === undefined, 'his phone is not told who lied or which mask is real');
-b.send({ t: 'twist', id: 'giant' }); await wait(150); const both = await read(b); ok(both.length === 2, 'reading a changed clue keeps both notes');
-const kp = () => a.S.key; await go(a, [kp().p[0] + 1.2, kp().p[1], kp().p[2]]); a.send({ t: 'hand', k: 'key' }); await wait(180); ok(kp().by === a.id, 'Ann grabs the key'); a.send({ t: 'key', p: [-24.6, 2, 5.3], s: 0.55, drop: true }); await wait(180); ok(!a.mine().notes.key, 'a small key does not open the giant safe'); await go(a, [kp().p[0] + 1.2, kp().p[1], kp().p[2]]); a.send({ t: 'hand', k: 'key' }); await wait(180); a.send({ t: 'key', p: [-24.6, 2, 5.3], s: 2.4, drop: true }); await wait(180); ok(!!a.mine().notes.key, 'a giant key opens it and gives the clue');
-ok(await until(() => a.S.open), 'the rope comes down'); const trait = lie[0][1].trait, clues = Object.values(a.S.clues), real = [0, 1, 2].map((t) => t === trait ? truth : clues.find((c) => c.trait === t).value), fake = a.S.masks.find((m) => m.look[trait] === 1 - truth), other = a.S.masks.find((m) => m.id !== fake.id && m.look.join() !== real.join());
-const grab = async (q, id) => { const m = a.S.masks.find((x) => x.id === id); await go(q, [...m.p]); q.send({ t: 'hand' }); await wait(180); return a.S.masks.find((x) => x.id === id).by === q.id; };
-ok(await grab(a, other.id), 'Ann takes a mask'); await go(b, [1.4, 13.5, 0], Math.PI / 2); a.pos = [0.2, 13.5, 0]; await wait(200); b.send({ t: 'shove', yaw: Math.PI / 2 }); await wait(200);
-const fell = a.S.masks.find((m) => m.id === other.id); ok(!fell.by && fell.p[1] === 0, `shoved off at the rope, the mask falls to the hall (${fell.p})`); await go(a, [0, 0, 8]);
-ok(await grab(b, fake.id), 'Ben takes the mask his lie points to'); await go(b, [0, 13.5, 0]); ok(await until(() => b.mine().points < 0, 5000), 'a fake costs points'); await wait(200); ok(b.mine().points === -2 && a.mine().points === 3, `Ben ${b.mine().points}, Ann ${a.mine().points} for fooling him`);
-const right = a.S.masks.find((m) => m.look.join() === real.join()); ok(await grab(a, right.id), 'Ann takes the real mask'); await go(a, [0, 13.5, 0]); ok(await until(() => a.S.phase === 'over', 5000), 'she escapes'); ok(a.mine().points === 6, 'and gets 3 more'); ok(a.S.next > 0, 'the next night counts down');
-srv.kill(); process.exit(bad ? 1 : 0);
+// Exercises real sockets, independent of any running game or deployment port.
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { pathToFileURL } from 'node:url';
+import WebSocket from 'ws';
+import { serve } from '../server.js';
+
+export async function exerciseSockets() {
+  const server = serve(0);
+  const peers = [];
+  await once(server, 'listening');
+  const port = server.address().port;
+  const connect = async (data) => {
+    const ws = new WebSocket('ws://127.0.0.1:' + port);
+    peers.push(ws);
+    const receive = (predicate) =>
+      new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          ws.off('message', onMessage);
+          reject(new Error('Timeout waiting for ' + predicate.toString()));
+        }, 3000);
+        function onMessage(raw) {
+          const message = JSON.parse(raw);
+          if (predicate(message)) {
+            clearTimeout(timer);
+            ws.off('message', onMessage);
+            resolve(message);
+          }
+        }
+        ws.on('message', onMessage);
+      });
+    const send = (payload) => ws.send(JSON.stringify(payload));
+    const snapshot = (predicate = () => true) => receive((m) => m.t === 's' && predicate(m));
+    await once(ws, 'open');
+    const response = receive((m) => m.t === 'you' || m.t === 'error');
+    ws.send('{bad');
+    send({ t: 'join', ...data });
+    return { ws, send, snapshot, ...(await response) };
+  };
+  try {
+    const host = await connect({ name: 'Host' });
+    const { code } = host;
+    assert.match(code, /^[A-Z]{4}$/);
+    const qr = await fetch('http://127.0.0.1:' + port + '/qr?room=' + code, {
+      headers: { 'x-forwarded-proto': 'https' },
+    });
+    const { link, svg } = await qr.json();
+    assert.equal(new URL(link).searchParams.get('room'), code);
+    assert(svg.includes('<svg'));
+    const rest = await Promise.all(Array.from({ length: 5 }, (_, i) => connect({ code, name: 'Guest' + i })));
+    const second = rest.find((p) => p.id === '2');
+    const full = await connect({ code });
+    assert.equal(full.t, 'error');
+    assert(!(await host.snapshot()).players.some((p) => p.token));
+    second.send({ t: 'start' });
+    assert.equal((await second.snapshot()).phase, 'lobby');
+    host.send({ t: 'start' });
+    const started = await host.snapshot((s) => s.phase === 'play');
+    assert.equal(started.players.length, 6);
+    const hostSeat = started.players.find((p) => p.id === host.id);
+    host.send({ t: 'move', p: [-16, 0, 0], yaw: 0, pitch: 0 });
+    host.send({ t: 'use', at: 'library' });
+    const check = await host.snapshot();
+    assert.equal(check.panel, null);
+    assert.deepEqual(check.players.find((p) => p.id === host.id).p, hostSeat.p);
+    host.ws.close();
+    await second.snapshot((s) => s.host === second.id);
+    assert.equal((await connect({ code, token: 'wrong' })).t, 'error');
+    const reconnect = await connect({ code, token: host.token });
+    assert.equal(reconnect.id, host.id);
+    const joined = await reconnect.snapshot((s) => s.phase === 'play');
+    assert.deepEqual(joined.players.find((p) => p.id === host.id).p, hostSeat.p);
+    assert(joined.players.every((p) => p.online));
+    console.log('OK  QR, six sockets, room cap, malformed input, host migration and reconnect');
+  } finally {
+    for (const ws of peers) ws.terminate();
+    server.closeAllConnections();
+    server.close();
+    await once(server, 'close');
+  }
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1]).href) await exerciseSockets();
