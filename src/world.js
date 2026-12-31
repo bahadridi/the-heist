@@ -1,6 +1,10 @@
-﻿import * as THREE from 'three';
+import * as THREE from 'three';
 import { G, Batch, tex, time } from './kit.js';
-import { buildHouse } from './house.js';
+import { terraces } from './terraces.js';
+import { firmament } from './firmament.js';
+import { orrery } from './orrery.js';
+import { buildPavilions } from './pavilions.js';
+import { supported, deckHeight, spots } from './rules.js';
 import { Thief } from './thief.js';
 import { Post, Quality } from './post.js';
 import { Arm } from './smooth.js';
@@ -95,7 +99,8 @@ function automaton(scene) {
       }
     }
     box(0, 0.213, side * 0.305, 0.145, 0.265, 0.065, '#74182a');
-    for (let j = 0; j < 5; j++) box(0, 0.14 - j * 0.02, side * (0.35 + j * 0.032), 0.18 + j * 0.025, 0.02, 0.045, ivory);
+    for (let j = 0; j < 5; j++)
+      box(0, 0.14 - j * 0.02, side * (0.35 + j * 0.032), 0.18 + j * 0.025, 0.02, 0.045, ivory);
     const x = side * 0.52;
     for (const z of [-0.22, 0.22]) {
       const h = z > 0 ? 0.88 : 0.72;
@@ -145,7 +150,8 @@ function doorway(scene, x, z, yaw) {
     b.add('plain', G.box(0.23, 0.18, 0.25), { at: [d, 2.45, 0], color: ivory });
     for (const h of [0.1, 0.35, 2.28]) b.add('plain', G.cyl(0.17, 0.18, 0.09), { at: [d, h, 0], color: gold });
   }
-  for (const r of [1, 0.88]) b.add('plain', new THREE.TorusGeometry(r, 0.053, 6, 32, PI), { at: [0, 2.49, 0], color: gold });
+  for (const r of [1, 0.88])
+    b.add('plain', new THREE.TorusGeometry(r, 0.053, 6, 32, PI), { at: [0, 2.49, 0], color: gold });
   b.add('plain', G.box(0.27, 0.27, 0.15), { at: [0, 3.47, 0], rot: [0, 0, PI / 4], color: gold });
   b.build(root, { cast: false });
   const shape = new THREE.Shape();
@@ -180,7 +186,7 @@ function doorway(scene, x, z, yaw) {
 
 // Cylinder vs AABB with substepping, buffered jump and a stair step-up allowance.
 const over = (b, x, z, r) => Math.hypot(Math.max(b.x0 - x, 0, x - b.x1), Math.max(b.z0 - z, 0, z - b.z1)) < r;
-function playerController(solids) {
+function playerController() {
   const pos = V(0, 0, 4.4),
     vel = V();
   let yaw = 0,
@@ -196,7 +202,7 @@ function playerController(solids) {
     ground = true;
     grace = jump = 0;
   }
-  function update(dt, input, frozen) {
+  function update(dt, input, frozen, open) {
     if (!frozen) {
       yaw = W.wrap(yaw - (input.dx || 0) * 0.005 - (input.turn || 0));
       pitch = clamp(pitch + (input.dy || 0) * 0.004, -0.72, 1.05);
@@ -209,7 +215,7 @@ function playerController(solids) {
     const speed = W.RULE.walk / Math.max(1, Math.hypot(x, z));
     const targetX = (x * c - z * s) * speed,
       targetZ = (-x * s - z * c) * speed;
-    const near = solids.filter((b) => over(b, pos.x, pos.z, 3));
+
     const n = Math.ceil(dt * 90),
       step = dt / n;
     for (let i = 0; i < n; i++) {
@@ -227,18 +233,12 @@ function playerController(solids) {
       grace -= step;
       jump -= step;
       vel.y = Math.max(-24, vel.y - 20 * step);
-      pos.x += vel.x * step;
-      pos.z += vel.z * step;
-      const reach = pos.y + (ground ? 0.6 : 0.3);
-      for (const b of near) {
-        if (pos.y + 1.6 < b.y0 || reach >= b.y1 || !over(b, pos.x, pos.z, 0.32)) continue;
-        const nx = pos.x - clamp(pos.x, b.x0, b.x1),
-          nz = pos.z - clamp(pos.z, b.z0, b.z1),
-          d = Math.hypot(nx, nz);
-        if (d < 1e-7) continue;
-        pos.x += nx * (0.32 / d - 1);
-        pos.z += nz * (0.32 / d - 1);
-      }
+      const x1 = pos.x + vel.x * step,
+        z1 = pos.z + vel.z * step;
+      if (supported(x1, pos.z, open)) pos.x = x1;
+      else vel.x = 0;
+      if (supported(pos.x, z1, open)) pos.z = z1;
+      else vel.z = 0;
       // Deflect movement around the circular plinth while keeping a straight sprint viable.
       const r = Math.hypot(pos.x, pos.z - 0.6);
       if (pos.y < 1.18 && r < 1.13 && r > 0.0001) {
@@ -248,12 +248,7 @@ function playerController(solids) {
         pos.x = Math.sin(slide) * 1.13;
         pos.z = 0.6 + Math.cos(slide) * 1.13;
       }
-      let floor = 0;
-      for (const b of near) {
-        if (!over(b, pos.x, pos.z, 0.15)) continue;
-        if (b.y1 <= reach) floor = Math.max(floor, b.y1);
-        if (vel.y > 0 && b.y0 >= pos.y + 1.5 && b.y0 < pos.y + 1.8) vel.y = 0;
-      }
+      const floor = deckHeight(pos.x, pos.z, open) ?? 0;
       pos.y += vel.y * step;
       ground = vel.y <= 0 && (pos.y <= floor || (ground && pos.y - floor < 0.43));
       if (ground) {
@@ -270,7 +265,7 @@ export function createWorld(canvas) {
   const phone = matchMedia('(pointer: coarse)').matches;
   const gl = new THREE.WebGLRenderer({ canvas, powerPreference: 'high-performance' });
   gl.toneMapping = THREE.ACESFilmicToneMapping;
-  gl.toneMappingExposure = 1.52;
+  gl.toneMappingExposure = 1.25;
   gl.shadowMap.enabled = true;
   gl.shadowMap.type = THREE.PCFShadowMap;
   gl.shadowMap.autoUpdate = false;
@@ -279,121 +274,44 @@ export function createWorld(canvas) {
     cam = new THREE.PerspectiveCamera(60, 1, 0.08, 240);
   cam.rotation.order = 'YXZ';
   cam.layers.enable(4);
-  scene.fog = new THREE.FogExp2('#0a0f1a', 0.013);
+  scene.fog = new THREE.FogExp2('#432e64', 0.009);
   const hemi = new THREE.HemisphereLight('#99b9ee', '#82604d', 1.22);
   const moon = new THREE.DirectionalLight('#afccff', 2.8);
   scene.add(hemi, moon, moon.target);
   moon.castShadow = true;
   moon.shadow.mapSize.setScalar(phone ? 1024 : 2048);
-  Object.assign(moon.shadow.camera, { left: -17, right: 17, top: 17, bottom: -17, near: 1, far: 52 });
+  Object.assign(moon.shadow.camera, { left: -26, right: 26, top: 28, bottom: -28, near: 1, far: 52 });
   moon.shadow.normalBias = 0.06;
   moon.shadow.bias = -0.0006;
-  moon.position.set(6, 34, 5);
-  const house = buildHouse(scene),
+  moon.position.set(7, 26, 6);
+  const bridge = terraces(scene),
+    sky = firmament(scene),
+    clock = orrery(scene),
+    palace = buildPavilions(scene),
     miniature = automaton(scene);
-  house.rope.visible = house.beam.visible = false;
-  house.mdoors.forEach((g) => (g.visible = false));
-  // The originals are carved stone. Their reflections track you instead.
-  const b = new Batch();
-  const layer = (g, n) => g.traverse((o) => o.layers.set(n));
-  const busts = W.BUSTS.map(([x, , z], i) => {
-    b.add('stone', G.cyl(0.2, 0.25, 1.02, 18), { at: [x, 0.51, z], color: '#777061' }).add(
-      'plain',
-      G.cyl(0.25, 0.25, 0.07, 18),
-      { at: [x, 1.05, z], color: gold },
-    );
-    const make = (n) => {
-      const g = new THREE.Group(),
-        s = new Batch();
-      const turned = (pts) =>
-        new THREE.LatheGeometry(
-          pts.map(([r, y]) => new THREE.Vector2(r, y)),
-          24,
-        );
-      s.add(
-        'stone',
-        turned([
-          [0.001, 0],
-          [0.12, 0],
-          [0.1, 0.05],
-          [0.24, 0.1],
-          [0.25, 0.15],
-          [0.19, 0.21],
-          [0.075, 0.26],
-          [0.062, 0.34],
-          [0.001, 0.36],
-        ]),
-        { size: [1.1, 1, 0.68], color: '#b5ad9c' },
-      )
-        .add(
-          'stone',
-          turned([
-            [0.001, 0.27],
-            [0.05, 0.28],
-            [0.085, 0.325],
-            [0.108, 0.39],
-            [0.118, 0.46],
-            [0.112, 0.53],
-            [0.075, 0.585],
-            [0.001, 0.605],
-          ]),
-          { at: [0, 0, -0.02], size: [0.9, 1, 1.12], color: '#b5ad9c' },
-        )
-        .add('stone', G.ball(0.13, 20, 14), { at: [0, 0.515, 0.022], size: [0.95, 0.86, 1.05], color: '#9c9484' })
-        .add('stone', G.cone(0.03, 0.115, 4), { at: [0, 0.435, -0.158], rot: [0.22, Math.PI / 4, 0], color: '#b5ad9c' })
-        .add('stone', G.box(0.15, 0.022, 0.04), { at: [0, 0.492, -0.134], color: '#a79f8f' })
-        .add('stone', G.box(0.055, 0.012, 0.03), { at: [0, 0.348, -0.115], color: '#6b6456' });
-      for (const e of [-1, 1])
-        s.add('stone', G.ball(0.02, 8, 6), { at: [e * 0.045, 0.462, -0.132], size: [1.2, 0.6, 0.5], color: '#3a342b' }).add(
-          'stone',
-          G.ball(0.03, 8, 6),
-          { at: [e * 0.106, 0.44, 0], size: [0.4, 1.1, 0.8], color: '#a79f8f' },
-        );
-      if (i % 2) s.add('stone', G.ball(0.062, 12, 8), { at: [0, 0.31, -0.098], size: [1, 1.3, 0.75], color: '#9c9484' });
-      s.build(g);
-      g.position.set(x, 1.08, z);
-      scene.add(g);
-      layer(g, n);
-      return g;
-    };
-    const real = make(4),
-      copy = real.clone();
-    layer(copy, 3);
-    scene.add(copy);
-    real.rotation.y = x * 0.1;
-    return copy;
-  });
-
-  b.build(scene);
-  house.paintings.forEach(({ u }, i) => u.eye.value.set(...W.paintEye({ paintAt: 1 }, i)));
   // Tempered key light for the miniature and the guests around it.
   const lamp = new THREE.PointLight('#ffd498', 4.7, 5);
   lamp.position.set(1, 2.7, 2.04);
   scene.add(lamp);
-  const shortcuts = doorway(scene, -6.55, -5.22, 0.77);
-  const exit = doorway(scene, 0, -10.65, 0);
-  const serviceA = doorway(scene, -17.4, 7.65, PI);
-  const serviceB = doorway(scene, -6.8, 14.6, PI / 2);
+  const shortcuts = doorway(scene, -5, -2.9, 0.4);
+  const exit = doorway(scene, 0, -24, 0);
+  exit.root.position.y = 3;
+  exit.root.scale.setScalar(1.28);
+  const serviceA = doorway(scene, -16, 5.65, PI),
+    serviceB = doorway(scene, 16, 5.65, PI);
   const signs = [
-    [plaque(scene, 'Library', -10.35, 3.1, 0), 'library'],
-    [plaque(scene, 'Gallery', 10.4, 3.1, 2.5), 'gallery'],
-    [plaque(scene, 'Mirrors', 0, 3.12, 10.4), 'mirror'],
-    [plaque(scene, 'Dollhouse', 0, 3.25, 0.6), 'model'],
-    [plaque(scene, 'Painted door', -6.55, 3.87, -5.22), 'shortcut'],
-    [plaque(scene, 'Escape', 0, 3.9, -10.35), 'exit'],
-    [plaque(scene, 'Mirrors', -17.4, 3.72, 7.48), 'service'],
-    [plaque(scene, 'Library', -6.62, 3.72, 14.6), 'service'],
-    [plaque(scene, 'Scale', -18, 2.24, 0), 'library'],
-    [plaque(scene, 'Alignment', 18, 2.15, -1.4), 'gallery'],
-    [plaque(scene, 'Reflection', 0, 2.13, 18.9), 'mirror'],
+    [plaque(scene, 'Library', -16.8, 3.1, 0), 'library'],
+    [plaque(scene, 'Gallery', -5, 6, -20), 'gallery'],
+    [plaque(scene, 'Mirrors', 16.8, 3.1, 0), 'mirror'],
+    [plaque(scene, 'Dollhouse', 0, 3.4, 0.6), 'model'],
+    [plaque(scene, 'Painted door', -5, 3.93, -2.9), 'shortcut'],
+    [plaque(scene, 'Escape', 0, 8, -23.5), 'exit'],
+    [plaque(scene, 'To mirrors', -16, 3.9, 5.65), 'service'],
+    [plaque(scene, 'To library', 16, 3.9, 5.65), 'service'],
+    [plaque(scene, 'Library', -9, 2, 0), 'library'],
+    [plaque(scene, 'Mirrors', 9, 2, 0), 'mirror'],
+    ...[-16, 16].map((x) => [plaque(scene, 'Gallery', x, 4, -10), 'gallery']),
   ];
-  // Avoid partial glyphs when the corner column crosses this sign.
-  for (const [s, id] of signs) {
-    if (id === 'shortcut' || id === 'exit') {
-      s.material.depthTest = false;
-      s.renderOrder = 20;
-    }
-  }
   // Mark the three wings on the brass compass rose below the model.
   const compass = tex(768, (ctx, w, h) => {
     ctx.translate(w / 2, h / 2);
@@ -402,7 +320,7 @@ export function createWorld(canvas) {
     ctx.lineWidth = 2;
     ctx.textAlign = 'center';
     ctx.font = 'bold 35px Georgia, serif';
-    ['EXIT', 'GALLERY', 'MIRRORS', 'LIBRARY'].forEach((name, i) => {
+    ['GALLERY', 'MIRRORS', 'ORRERY', 'LIBRARY'].forEach((name, i) => {
       ctx.save();
       ctx.rotate((i * PI) / 2);
       ctx.fillText(name, 0, -250);
@@ -426,21 +344,16 @@ export function createWorld(canvas) {
     new THREE.PlaneGeometry(6.7, 6.7),
     new THREE.MeshBasicMaterial({ map: compass, transparent: true, depthWrite: false }),
   );
-  rose.position.set(0, 0.043, 0.6);
+  rose.position.set(0, 0.085, 0.6);
   rose.rotation.x = -PI / 2;
   scene.add(rose);
-  const rings = [
-    [-16, 0],
-    [18, 1],
-    [0, 16],
-    [-5.9, -4],
-    [0, 0.6],
-  ].map(([x, z], i) => {
+  const rings = ['library', 'gallery', 'mirror', 'door', 'model'].map((name, i) => {
+    const [x, y, z] = spots[name];
     const m = new THREE.Mesh(
       new THREE.RingGeometry(i === 4 ? 1.28 : 1.015, i === 4 ? 1.33 : 1.07, 56),
       new THREE.MeshBasicMaterial({ color: '#ffd478', transparent: true, depthWrite: false }),
     );
-    m.position.set(x, 0.058, z);
+    m.position.set(x, y + 0.09, z);
     m.rotation.x = -PI / 2;
     scene.add(m);
     return m;
@@ -458,7 +371,8 @@ export function createWorld(canvas) {
     15,
   );
   scene.add(stairs);
-  for (let i = 0; i < 15; i++) stairs.setMatrixAt(i, new THREE.Matrix4().makeTranslation(i * 0.52 - 3.64, i * 0.32, 0));
+  for (let i = 0; i < 15; i++)
+    stairs.setMatrixAt(i, new THREE.Matrix4().makeTranslation(i * 0.52 - 3.64, i * 0.32, 0));
   const post = gl.extensions.has('EXT_color_buffer_float') ? new Post(gl, 0) : null;
   let scale = 1,
     width = 0,
@@ -471,7 +385,6 @@ export function createWorld(canvas) {
     gl.setSize(width, height, false);
     post?.size(canvas.width, canvas.height);
     cam.aspect = width / height;
-    house.points.material.uniforms.px.value = canvas.height * 0.9;
   }
   const quality = new Quality(
     (v, i) => {
@@ -486,15 +399,13 @@ export function createWorld(canvas) {
   );
   resize();
 
-  // Let the middle gallery portrait open onto the hidden stairs. Seal the unused
-  // endless corridor with a wall hanging to avoid leading guests into a dead end.
-  const solids = W.solids([{ kind: 'paint', real: true, id: 1 }]).filter((b) => !b.oneway);
-  solids.push({ x0: 25.9, x1: 26.5, y0: 0, y1: 3, z0: 1, z1: 3.6, wall: 1 });
-  const curtain = new Batch();
-  curtain.add('plain', G.box(0.2, 3.1, 2.4), { at: [26, 1.5, 2.3], color: '#74182a' }).build(scene);
-  house.paintings[1].m.visible = false;
-  const cameraBoxes = solids.concat({ x0: -0.8, x1: 0.8, y0: 0, y1: 2.7, z0: -0.2, z1: 1.4 });
-  const me = playerController(solids),
+  const cameraBoxes = [
+    { x0: -0.8, x1: 0.8, y0: 0, y1: 2.7, z0: -0.2, z1: 1.4 },
+    { x0: -22, x1: -20.8, z0: -6, z1: 6, y0: 0, y1: 12 },
+    { x0: 20.8, x1: 22, z0: -6, z1: 6, y0: 0, y1: 12 },
+    { x0: -8, x1: 8, z0: -25, z1: -23.8, y0: 3, y1: 20 },
+  ];
+  const me = playerController(),
     arm = new Arm(W.SIDE),
     focus = V();
   const cast = new Map();
@@ -528,7 +439,7 @@ export function createWorld(canvas) {
       if (local) o.vel.copy(me.vel);
       else if (dist > 2.6) o.vel.set(0, 0, 0);
       else o.vel.lerp(o.pos.clone().sub(prev).divideScalar(dt), 1 - Math.exp(-12 * dt));
-      const floor = W.floorBelow(solids, o.pos.x, o.pos.y + 0.24, o.pos.z);
+      const floor = deckHeight(o.pos.x, o.pos.z, true) ?? 0;
       const moving = Math.hypot(o.vel.x, o.vel.z) > 0.6;
       o.update(dt, {
         pos: o.pos,
@@ -552,15 +463,16 @@ export function createWorld(canvas) {
   function frame(delta, state, input = {}) {
     const dt = clamp(delta || 0.016, 0.001, 0.09),
       t = (time.value += dt);
-    if (width !== (canvas.clientWidth || innerWidth) || height !== (canvas.clientHeight || innerHeight)) resize();
+    if (width !== (canvas.clientWidth || innerWidth) || height !== (canvas.clientHeight || innerHeight))
+      resize();
     quality.frame(delta);
     const local = state?.players?.find((q) => q.id === state.me);
     const playing = state?.phase === 'play' && !!local;
     const view = state?.players?.find((q) => q.id === state.view && q.online !== false) || local;
     const spying = playing && view.id !== local.id;
     if (playing && !wasPlaying) me.place(local.p, local.yaw || 0, local.pitch ?? 0.1);
-    if (playing && input.warp) me.place(input.warp, local.yaw || 0);
-    const pose = me.update(dt, input, !playing || input.freeze || spying);
+    if (playing && input.warp) me.place(input.warp, local.yaw || 0, local.pitch || -0.07);
+    const pose = me.update(dt, input, !playing || input.freeze || spying, !!state?.open);
     const fov = playing ? (cam.aspect < 1 ? 80 : 62) : 43;
     cam.fov = fov;
     cam.updateProjectionMatrix();
@@ -583,22 +495,16 @@ export function createWorld(canvas) {
     } else {
       const a = reduced ? 0 : Math.sin(0.12 * t),
         wide = cam.aspect > 1.1;
-      const dist = wide ? Math.max(3.65, 4.65 / cam.aspect) : clamp(2.4 / cam.aspect, 4.2, 6.3);
-      cam.position.set(a * 0.65, 2.51 + (reduced ? 0 : Math.sin(t * 0.23) * 0.16), 0.6 + dist);
-      cam.lookAt(wide ? Math.min(2.1, 0.61 * cam.aspect) : 0, wide ? 1.86 : 1.08, 0.6);
+      cam.position.set(wide ? -9 + a * 1.5 : -1.5 + a, wide ? 5.1 : 6.1, wide ? 12 : 13.5);
+      cam.lookAt(wide ? 6 : 0, wide ? 6.4 : 1.8, -10);
     }
     cam.updateMatrixWorld();
     actors(players, state?.me, view?.id, pose, dt, t);
-    house.glass.visible = playing && cam.position.z > 8.6 && cam.position.y < 6;
-    if (house.glass.visible)
-      for (const bust of busts) {
-        bust.rotation.y = Math.atan2(bust.position.x - cam.position.x, bust.position.z - 2 * W.MIRROR.z + cam.position.z);
-        bust.rotation.x = 0.15;
-      }
-    for (const statue of house.statues) {
-      const a = Math.atan2(statue.position.x - cam.position.x, statue.position.z - cam.position.z);
-      statue.rotation.y += W.wrap(a - statue.rotation.y) * (1 - Math.exp(-2.3 * dt));
-    }
+    const seconds = reduced ? 0 : t;
+    clock(seconds);
+    sky(seconds);
+    palace(seconds);
+    bridge(dt, playing && state.open);
     const lit = state?.exit && !spying;
     exit.mat.uniforms.brightness.value = lit ? 1 : 0;
     shortcuts.mat.uniforms.brightness.value = 0.48;
@@ -606,18 +512,16 @@ export function createWorld(canvas) {
     serviceA.mat.uniforms.brightness.value = serviceB.mat.uniforms.brightness.value = 0.8;
     signs.forEach(([s, id], index) => {
       const d = cam.position.distanceTo(s.position);
-      const painted = index === 4 || index === 5;
-      const hall = Math.abs(pose.p[0]) < 11 && pose.p[2] < 11 && pose.p[1] < 3;
       s.visible =
         playing &&
         !spying &&
-        (!painted || hall) &&
+        d > 1.5 &&
         (id !== 'service' || state.open) &&
         (id !== 'exit' || lit) &&
-        (index < 8 || d < 8) &&
-        d > 1.2 &&
-        !(d > 9 && index >= 5 && index !== 5);
-      const sz = clamp(d * (cam.aspect < 1 ? 0.23 : 0.245), 1.12, 4.35);
+        (id !== 'shortcut' || state.doorReady) &&
+        (index < 8 ? d < (id === 'exit' ? 40 : 23) : d < 14) &&
+        !(index < 3 && d > 14 && index !== 1);
+      const sz = clamp(d * (cam.aspect < 1 ? 0.2 : 0.21), 1.12, 4.35);
       s.scale.set(sz, sz * 0.215, 1);
       s.material.color.set(state?.solved?.includes(id) ? '#50faca' : 'white');
     });
@@ -630,7 +534,7 @@ export function createWorld(canvas) {
     burst = playing ? Math.max(0, burst - dt * 0.4) : 0;
     stairs.visible = burst > 0;
     if (stairs.visible) {
-      stairs.position.set(0, 1.1, -4.3);
+      stairs.position.set(0, 1.1, -9);
       stairs.rotation.y = reduced ? 0 : PI * (burst - 0.5);
       stairs.material.opacity = 0.47 * Math.sin(PI * burst);
     }

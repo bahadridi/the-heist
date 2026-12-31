@@ -1,6 +1,6 @@
 // The house simulation is independent of transport. Times are monotonic seconds.
 import { randomInt, randomUUID } from 'node:crypto';
-import { SPAWN, blockedView } from './src/shared.js';
+import { SPAWN, legalMove } from './src/rules.js';
 import { spots, wings, near } from './src/rules.js';
 
 const colors = ['#dc495c', '#23c4ae', '#eab24d', '#b592fc', '#e8e2d2', '#8fc952'];
@@ -69,7 +69,7 @@ export function seat(r, name, ws, now) {
 
 // Allow short packet bursts from a mobile connection, not accumulated credit
 // for standing still. Use the same solid walls as the rendered world.
-function move(p, m, now) {
+function move(r, p, m, now) {
   if (!vector(m.p, 3) || !Number.isFinite(m.yaw) || !Number.isFinite(m.pitch)) return;
   const dt = now - p.moved;
   p.moved = now;
@@ -78,18 +78,7 @@ function move(p, m, now) {
   const [x, y, z] = m.p;
   const dist = Math.hypot(x - p.p[0], z - p.p[2]);
   const dy = Math.abs(y - p.p[1]);
-  const torso = ([a, b, c]) => [a, b + 0.85, c];
-  if (
-    dist > p.distance ||
-    dy > p.climb ||
-    x < -26 ||
-    x > 52 ||
-    y < -1 ||
-    y > 20 ||
-    z < -11 ||
-    z > 23 ||
-    blockedView(torso(p.p), torso(m.p))
-  ) {
+  if (dist > p.distance || dy > p.climb || !legalMove(p.p, m.p, r.pulse > 0)) {
     return mist(p, p.p);
   }
   p.distance -= dist;
@@ -105,7 +94,7 @@ function snap(r, p, i) {
   model.locks[i] = true;
   model.values[i] = model.targets[i];
   if (i === 2 && ++r.pulse === 1) {
-    for (const q of r.players) note(q, 'A secret passage opens between the library and mirror room.');
+    for (const q of r.players) note(q, 'The skybridge rises! Two hidden portals open below.');
   }
   if (model.locks.every(Boolean)) {
     p.exit = true;
@@ -141,7 +130,7 @@ function drag(r, p, m) {
       p,
       p.solved.length === 1
         ? 'Trick learned! Solve one other wing.'
-        : 'The dollhouse in the grand hall is ready.',
+        : 'The dollhouse in the south terrace is ready.',
     );
   }
 }
@@ -150,29 +139,29 @@ function drag(r, p, m) {
 // Pick without replacement. Neither conditions nor owners go into public state.
 const secrets = [
   {
-    title: 'Behind the portrait',
+    title: 'Under the portrait',
     omen: 'The portraits turn their backs.',
-    found: ([x, y, z]) => x > 12 && y < 3 && z < -4.8 && z > -6.6,
+    found: ([x, y, z]) => x < -3 && y >= 3 && z < -23,
   },
   {
     title: 'Vertigo',
     omen: 'Footsteps sound on the ceiling.',
-    found: ([x, y, z], yaw, pitch) => y > 8 && Math.abs(x) < 11 && Math.abs(z) < 11 && pitch > 0.75,
+    found: ([x, y, z], yaw, pitch) => y >= 3 && Math.abs(x) > 13 && z < -16 && pitch > 0.75,
   },
   {
     title: 'Face the glass',
     omen: 'The mirrors mist over.',
-    found: ([x, y, z], yaw) => Math.abs(x) < 5 && z > 21 && Math.cos(yaw) < -0.9,
+    found: ([x, y, z], yaw) => x > 20 && Math.abs(z) < 3 && Math.sin(yaw) < -0.9,
   },
   {
-    title: 'The chandelier',
+    title: 'The orrery',
     omen: 'The clock strikes thirteen.',
     found: ([x, y, z], yaw, pitch) => Math.hypot(x, z) < 2.8 && y < 2 && pitch < -0.55,
   },
   {
     title: 'Lost volume',
     omen: 'A page turns in the library.',
-    found: ([x, y, z], yaw) => x < -24 && y < 2 && z > -6.6 && z < 2.6 && Math.sin(yaw) > 0.9,
+    found: ([x, y, z], yaw) => x < -20 && y < 2 && z > -6.6 && z < 2.6 && Math.sin(yaw) > 0.9,
   },
 ];
 
@@ -369,7 +358,7 @@ export function handle(r, p, m, now) {
   else if (m.t === 'door') door(r, p, m, now);
   else if (m.t === 'forge') forge(r, p, m, now);
   else if (!p.panel && m.t === 'move') {
-    move(p, m, now);
+    move(r, p, m, now);
     discover(r, p);
   } else if (!p.panel && m.t === 'use') use(r, p, m.at, now);
 }

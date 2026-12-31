@@ -1,4 +1,4 @@
-﻿import * as T from 'three';
+import * as T from 'three';
 
 // The camera is the brass mark. Three separate props share a projection on it.
 const limit = (x) => Math.max(0, Math.min(1, x));
@@ -436,7 +436,7 @@ export function createModel(canvas, onChange) {
       g.position.set(
         Math.max(-4.4, Math.min(4.4, x * 0.17)),
         0.055 + Math.max(0, y * 0.048),
-        Math.max(0.43, Math.min(3.16, 1.66 + z * 0.065)),
+        Math.max(0.43, Math.min(3.16, 2.35 + z * 0.076)),
       );
     });
     renderer.render(scene, camera);

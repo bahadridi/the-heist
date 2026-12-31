@@ -4,7 +4,7 @@ import { createWorld } from './world.js';
 import { createModel } from './model.js';
 import { drawDoor } from './door.js';
 import { drawTrial, hints } from './trials.js';
-import { spots, wings, near } from './rules.js';
+import { spots, wings, near, decks, ramps, span } from './rules.js';
 
 const $ = (id) => document.getElementById(id);
 const show = (id, yes) => {
@@ -256,7 +256,7 @@ function receive(next) {
     }
     if (changed && state.phase === 'play') {
       cue(174, 0.8);
-      toast('Library left · Gallery right · Mirrors behind you. Tap your goal for a map.', 4200);
+      toast('Library left · Mirrors right · Take either staircase up to the gallery.', 4200);
     }
     if (changed && state.phase === 'over') {
       cue(820, 1.5);
@@ -340,7 +340,7 @@ function receive(next) {
   write(
     'goal',
     state.exit
-      ? 'Escape north'
+      ? 'Cross the skybridge'
       : state.solved.length >= 2
         ? 'Open the dollhouse'
         : 'Solve two wings · ' + state.solved.length + '/2',
@@ -372,7 +372,7 @@ $('help').onclick = () => {
  <p><strong>1. Learn two tricks.</strong> Walk into any two wings. Use the glowing mark, drag the image into alignment, then release. Check the map by tapping your objective.</p>
  <p><strong>2. Lie or investigate.</strong> Forge a shortcut for a friend. A real painted door solves half a trick. Inspect a fake to catch its maker and borrow their eyes for 10 seconds. Fooling or catching earns one free dollhouse alignment per game.</p>
  <p><strong>The travelling ghost.</strong> The first guest sees a key or a rose. Guess right for an extra forgery. A wrong guess rewards the witness.</p>
- <p><strong>3. Build your way out.</strong> Return to the hall. Line up the lamp, balcony and stairs in the model. Escape through the north arch before your friends.</p>
+ <p><strong>3. Build your way out.</strong> Return to the south terrace. Line up the lamp, balcony and stairs in the model. Escape through the north arch before your friends.</p>
  <p>Move with your left thumb or WASD. Drag to look. Use E to interact, Space to jump and M for the map. Arrow keys also adjust puzzles.</p>`,
   );
   button(root, sound ? 'Mute effects' : 'Enable sound', () => {
@@ -383,16 +383,31 @@ $('help').onclick = () => {
 };
 $('map').onclick = () => {
   const root = sheet(
-    'The house',
-    `<svg id="mapArt" viewBox="-285 -162 570 425">
- <g stroke="#c99d61" stroke-width="2" fill="#163738">
- <path d="M-110-110H110V110H-110Z"/><path d="M-260-80H-110V80H-260Z M110-90H260V90H110Z M-70 110H70V230H-70Z"/>
- <path stroke="#e9d19b" stroke-width="7" d="M-110-16V16M110 10V40M-15 110H15"/>
- <path d="M-174 69v84H-60" stroke-dasharray="6 4" stroke="${state.open ? '#91e3cb' : '#566'}" fill="none"/></g>
- <g fill="#ffedce" text-anchor="middle" font-family="Georgia" font-size="19">
- <text y="-127">North exit</text><text x="-182" y="-33">Library</text>
- <text x="184" y="-33">Gallery</text><text y="208">Mirror room</text>
- <text y="58">Dollhouse</text><text x="-46" y="-73" font-size="16">Painted door</text>
+    'The Orrery',
+    `<svg id="mapArt" viewBox="-248 -285 496 422">
+ <g stroke="#daa95a" stroke-width="1.6">
+ ${[...decks, ...ramps, ...(state.open ? [span] : [])]
+   .map(
+     ([a, b, n, z, y]) =>
+       '<rect x="' +
+       10 * a +
+       '" y="' +
+       10 * n +
+       '" width="' +
+       (b - a) * 10 +
+       '" height="' +
+       (z - n) * 10 +
+       '" fill="' +
+       (y === 3 ? '#543852' : y === 0 ? '#163738' : '#376970') +
+       '"/>',
+   )
+   .join('')}
+ </g>
+ <g fill="#ffedce" text-anchor="middle" font-family="Georgia" font-size="22">
+ <text y="-263">North exit</text><text x="-160" y="-25">Library</text>
+ <text x="0" y="-163">Gallery</text><text x="160" y="-25">Mirrors</text>
+ <text y="43">Dollhouse</text><text x="-65" y="-51" font-size="20">Painted door</text>
+ <text x="0" y="-90" font-size="19">${state.open ? 'Skybridge' : 'Sky well'}</text>
  </g>
  ${Object.entries(spots)
    .map(([id, [x, , z]]) =>
@@ -410,7 +425,7 @@ $('map').onclick = () => {
  <g transform="translate(${Math.max(-260, Math.min(260, pose.p[0] * 10))},${pose.p[2] * 10}) rotate(${(-pose.yaw * 180) / Math.PI})"><path d="M0 -16L10 9 0 5 -10 9Z" stroke="#002f37" stroke-width="2" fill="white"/></g></svg>
  <p>White arrow · you &nbsp; / &nbsp; Gold · stations</p>
  <p><strong>Tricks learned</strong> &nbsp; ${state.solved.map(cap).join(' · ') || 'None yet'}</p>
- <p>${state.bonus ? 'One free alignment earned. ' : ''}${state.exit ? 'Find the north arch.' : state.solved.length >= 2 ? 'Open the dollhouse in the hall.' : 'Visit the library to the west, the gallery to the east or the mirror room to the south.'}</p>`,
+ <p>${state.bonus ? 'One free alignment earned. ' : ''}${state.exit ? 'Cross the skybridge to the north arch.' : state.solved.length >= 2 ? 'Open the dollhouse on the south terrace.' : 'Both side stairs lead to the upper gallery. The dollhouse opens the skybridge.'}</p>`,
   );
   button(root, 'How to play', () => $('help').click());
 };

@@ -1,6 +1,6 @@
 # The House That Lies
 
-A phone-first escape race for 2–6 friends, with solo practice. The first guest to bring a doorway into existence and leave the north side of the grand hall wins.
+A phone-first escape race for 2–6 friends, with solo practice. The first guest to bring a doorway into existence and leave the north side of the upper palace wins.
 
 ## Play
 
@@ -12,10 +12,10 @@ Run `npm ci` once, then `npm start`. On Windows the existing **Play Heist.bat** 
 
 ## The race
 
-1. Learn tricks in any two wings. West library teaches forced perspective, east gallery teaches anamorphic alignment, south mirror room uses light and reflection. Drag the artwork in two axes and release when it fits.
+1. Learn tricks in any two wings. West library teaches forced perspective, upper gallery teaches anamorphic alignment, east mirror court uses light and reflection. Drag the artwork in two axes and release when it fits.
 2. Spend a learned trick to forge a shortcut for a friend. At the painted door you get one chance per stage. The genuine picture aligns one axis for you. To expose a fake, sidestep, inspect the seam through a lens or dim the lights. Present evidence with Expose. A correct catch grants ten seconds of the forger's view. A successful deception or catch saves one model adjustment, capped at one per player.
 3. In multiplayer, only the first phone in a ghost crossing sees what it carries. The witness can mislead the table. Correct guesses earn a forgery, and a wrong guess can reward the witness. Every match hides three discoveries from a pool of five.
-4. Return to the dollhouse on the central rug. Slide the lamp, balcony and stairs until they form an arch. The first staircase alignment opens a passage for everyone. Find the north exit and use Escape. Players finishing on the same server tick share the win.
+4. Return to the dollhouse on the south terrace. Slide the lamp, balcony and stairs until they form an arch. The first staircase alignment builds a bridge over the sky well for everyone and activates two side portals. Find the north exit and use Escape. Players finishing on the same server tick share the win.
 5. The results show a recap of recent routes recorded on this device and a server log of discoveries, bluffs and catches. Reloading clears the local film.
 
 ## Hosting and development
@@ -24,7 +24,7 @@ Run `npm ci` once, then `npm start`. On Windows the existing **Play Heist.bat** 
 - Use a Node process with WebSocket upgrades at the root, GET /qr, and the original Host and X-Forwarded-Proto headers. Serve HTTPS for a public deployment. Room state lives in one process. Restarts clear it. Multiple independent replicas would split rooms.
 - A disconnected guest can rejoin from the same tab. Host duties transfer to the first connected player. Empty tables expire after about two minutes. The game targets casual play among friends. Alignment targets exist on the active client to render the illusions, so this is not a hardened competitive client.
 - `npm test` exercises progression, movement, door evidence, observation expiry, secrets, ghost rewards, ties, room limits, QR generation, reconnect and six real WebSocket clients.
-- `match.js` owns game rules, `server.js` owns transport, `src/rules.js` owns station positions. Scene and movement live in `src/world.js` with the reused mansion geometry in `src/shared.js`. `src/trials.js`, `door.js`, `ghost.js`, `model.js` and `replay.js` render their respective interactions. `src/main.js` binds controls, networking and UI.
+- `match.js` owns game rules, `server.js` owns transport, `src/rules.js` owns station positions. Scene and movement live in `src/world.js` with the islands in `src/terraces.js`, architecture in `src/pavilions.js`, night sky in `src/firmament.js` and the eclipse dial in `src/orrery.js`. `src/trials.js`, `door.js`, `ghost.js`, `model.js` and `replay.js` render their respective interactions. `src/main.js` binds controls, networking and UI.
 
 ## Phone playtest checklist
 

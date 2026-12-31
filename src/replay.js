@@ -1,3 +1,4 @@
+import { decks, ramps, span } from './rules.js';
 // Client-side movement history, capped at ~8 minutes. Only the server knows
 // what the actors were really doing until it releases the final log.
 const track = [];
@@ -27,27 +28,22 @@ export function replay(canvas, state, now) {
   };
   c.clearRect(0, 0, W, H);
   c.save();
-  c.translate(W / 2, H * 0.4);
-  c.scale(W / 61, H / 42);
+  c.translate(W / 2, H * 0.666);
+  c.scale(W / 52, H / 43);
   c.lineWidth = 0.18;
   c.fillStyle = '#132725';
   c.strokeStyle = '#ae9258';
-  rect(-11, -11, 22, 22);
-  rect(-26, -8, 15, 16);
-  rect(11, -9, 15, 18);
-  rect(-7, 11, 14, 12);
+  for (const [a, b, n, s] of [...decks, ...ramps, ...(state.open ? [span] : [])]) rect(a, n, b - a, s - n);
   c.fillStyle = '#f9c875';
-  c.fillRect(-1.5, -11, 3, 0.7);
-  c.fillStyle = '#79decd';
-  c.fillRect(-8, -5, 2, 0.4);
-  c.font = '1.85px Georgia';
+  c.fillRect(-1.5, -24, 3, 0.7);
+  c.font = '1.8px Georgia';
   c.textAlign = 'center';
   c.fillStyle = '#edcf91';
-  c.fillText('Library', -18, -4);
-  c.fillText('Hall', 0, -5);
-  c.fillText('Gallery', 18, -4);
-  c.fillText('Mirrors', 0, 20);
-  const project = ([x, z]) => [Math.min(26, x), z];
+  c.fillText('Library', -16, -3);
+  c.fillText('Dollhouse', 0, 4);
+  c.fillText('Gallery', 0, -16);
+  c.fillText('Mirrors', 16, -3);
+  const project = (xy) => xy;
   state.players.forEach((p, i) => {
     c.beginPath();
     c.strokeStyle = p.color;

@@ -46,6 +46,11 @@ function solve(p, wing) {
 cmd(b, 'start');
 assert.equal(room.phase, 'lobby');
 cmd(a, 'start');
+assert.equal(state(a).open, false);
+const { deckHeight, legalMove } = await import('../src/rules.js');
+assert.equal(deckHeight(0, -9, false), null);
+assert.equal(legalMove([0, 0, -4], [0, 3, -14], false), false);
+assert.equal(legalMove([0, 0, -4], [0, 3, -14], true), true);
 assert.equal(room.phase, 'play');
 cmd(a, 'move', { p: spots.library, yaw: 0, pitch: 0 });
 assert.notDeepEqual(a.p, spots.library);
@@ -108,7 +113,7 @@ assert.equal(state(d).view, d.id);
 assert(!state(d).doorReady);
 walk(b, 'model', 'library');
 solve(b, 'library');
-walk(b, [0, 0, 0], 'door');
+walk(b, 'model', 'door');
 assert(state(b).doorReady);
 use(b, 'door');
 cmd(b, 'door', { choice: 'enter' });
@@ -132,12 +137,12 @@ drag(a, state(a).targets);
 assert(state(a).exit);
 use(a, 'exit');
 assert.deepEqual(room.winners, []);
-walk(a, [0, 0, 14], 'passSouth');
+walk(a, 'mirror', 'passSouth');
 use(a, 'passSouth');
 assert.deepEqual(a.p, spots.passWest);
 use(a, 'passWest');
 assert.deepEqual(a.p, spots.passSouth);
-walk(a, [0, 0, 14], 'model', [0, 0, -9]);
+walk(a, 'mirror', 'model', [0, 0, -4], [0, 3, -14], 'exit');
 use(a, 'exit');
 tick(room, t);
 assert.equal(state(a).phase, 'over');
@@ -150,14 +155,14 @@ assert.equal(state(b).bonus, false);
 assert(!state(a).open);
 assert(!state(a).exit);
 for (const p of [a, b]) {
-  walk(p, 'model', [12, 0, 2.4], 'gallery');
+  walk(p, 'model', [-16, 0, 0], [-16, 0, -6], [-16, 3, -14], [-16, 3, -19], 'gallery');
   solve(p, 'gallery');
-  walk(p, [12, 0, 2.4], 'model', 'mirror');
+  walk(p, [16, 3, -19], [16, 3, -14], [16, 0, -6], 'mirror');
   solve(p, 'mirror');
   walk(p, 'model');
   use(p, 'model');
   drag(p, state(p).targets);
-  walk(p, [0, 0, -9]);
+  walk(p, [0, 0, -4], [0, 3, -14], 'exit');
 }
 use(b, 'exit');
 use(a, 'exit');
@@ -170,11 +175,11 @@ console.log('OK  model snaps, shared passage, escape, replay, same-tick tie and 
 cmd(a, 'start');
 assert.equal(new Set(room.secrets).size, 3);
 const hints = [
-  [[18.8, 0, -5], 0, 0],
-  [[9, 9, 0], 0, 1],
-  [[0, 0, 22], Math.PI, 0],
+  [[-5, 3, -24], 0, 0],
+  [[16, 3, -19], 0, 1],
+  [[21, 0, 0], -Math.PI / 2, 0],
   [[0, 0, 1], 0, -0.7],
-  [[-24.5, 0, 0], Math.PI / 2, 0],
+  [[-21, 0, 0], Math.PI / 2, 0],
 ];
 const first = room.secrets[0];
 const [pos, yaw, pitch] = hints.find((args) => first.found(...args));

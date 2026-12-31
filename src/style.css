@@ -704,3 +704,25 @@ body:has(#relay:not([hidden])) #toast {
     max-height: 23vh;
   }
 }
+
+@media (orientation: landscape) and (max-height: 540px) {
+  #sheet .paper:has(#mapArt) {
+    width: min(820px, 100%);
+    padding: 13px 20px;
+  }
+  #content:has(#mapArt) {
+    display: grid;
+    grid-template-columns: 56% 1fr;
+    gap: 0 15px;
+    margin: 3px auto;
+    font-size: 14px;
+    align-items: center;
+  }
+  #content:has(#mapArt) p { padding: 4px 0 }
+  #mapArt {
+    grid-row: 1 / span 4;
+    max-height: calc(100dvh - 118px);
+    margin: 0;
+    height: calc(100dvh - 118px);
+  }
+}
