@@ -1,3 +1,4 @@
+﻿import { counterfeit, upperWorld, mosaic, gildedGate } from './mirage.js';
 import * as THREE from 'three';
 import { G, Batch, tex, time } from './kit.js';
 import { terraces } from './terraces.js';
@@ -141,7 +142,7 @@ function automaton(scene) {
   };
 }
 
-function doorway(scene, x, z, yaw) {
+function doorway(scene, x, z, yaw, inverted = false) {
   const root = group(scene, x, 0, z);
   root.rotation.y = yaw;
   const b = new Batch();
@@ -160,12 +161,12 @@ function doorway(scene, x, z, yaw) {
   shape.absarc(0, 2.49, 0.992, 0, PI, false);
   shape.closePath();
   const mat = new THREE.ShaderMaterial({
-    uniforms: { t: time, brightness: { value: 0 } },
+    uniforms: { orientation: { value: inverted ? -1 : 1 }, t: time, brightness: { value: 0 } },
     side: THREE.DoubleSide,
     vertexShader:
       'varying vec2 q;void main(){q=position.xy;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: `varying vec2 q;
-    uniform float t,brightness;
+    uniform float t,brightness,orientation;
     void main(){
       vec2 p=q-vec2(0.,1.6);
       float d=max(abs(p.x),max(0.,-p.y-0.6));
@@ -174,6 +175,12 @@ function doorway(scene, x, z, yaw) {
       float ring=1.-smoothstep(.012,.028,abs(length(p)-.45));
       float pupil=1.-smoothstep(.083,.105,length(p));
       float eye=1.-smoothstep(.012,.042,abs(abs(p.y)+p.x*p.x*1.25-.19));
+      // The three upper lashes point down only on a counterfeit gate.
+      vec2 v=vec2(p.x,p.y*orientation);
+      vec2 lash=vec2(abs(v.x)-.34*v.y,v.y-.59);
+      float rays=(1.-smoothstep(.012,.029,min(abs(lash.x),abs(v.x))))*(1.-smoothstep(.11,.146,abs(lash.y)));
+      float crown=abs(v.y-.625+abs(v.x)*.5);
+      eye+=rays+(1.-smoothstep(.015,.04,crown))*step(abs(v.x),.33);
       float wash=sin(7.*p.x+2.*cos(3.*p.y+t)+2.*sin(p.y*4.-t));
       vec3 wood=vec3(.065,.017,.025)+vec3(.55,.33,.095)*(rail+ring+pupil+eye);
       vec3 light=vec3(.1,.64,.76)*(.62+wash*.22)+vec3(1.,.82,.32)*(rail+ring+pupil+eye+pow(clamp(d,0.,1.),8.)*2.);
@@ -202,7 +209,7 @@ function playerController() {
     ground = true;
     grace = jump = 0;
   }
-  function update(dt, input, frozen, open) {
+  function update(dt, input, frozen, open, variant) {
     if (!frozen) {
       yaw = W.wrap(yaw - (input.dx || 0) * 0.005 - (input.turn || 0));
       pitch = clamp(pitch + (input.dy || 0) * 0.004, -0.72, 1.05);
@@ -235,9 +242,9 @@ function playerController() {
       vel.y = Math.max(-24, vel.y - 20 * step);
       const x1 = pos.x + vel.x * step,
         z1 = pos.z + vel.z * step;
-      if (supported(x1, pos.z, open)) pos.x = x1;
+      if (supported(x1, pos.z, open, 0.36, variant)) pos.x = x1;
       else vel.x = 0;
-      if (supported(pos.x, z1, open)) pos.z = z1;
+      if (supported(pos.x, z1, open, 0.36, variant)) pos.z = z1;
       else vel.z = 0;
       // Deflect movement around the circular plinth while keeping a straight sprint viable.
       const r = Math.hypot(pos.x, pos.z - 0.6);
@@ -248,7 +255,7 @@ function playerController() {
         pos.x = Math.sin(slide) * 1.13;
         pos.z = 0.6 + Math.cos(slide) * 1.13;
       }
-      const floor = deckHeight(pos.x, pos.z, open) ?? 0;
+      const floor = deckHeight(pos.x, pos.z, open, variant) ?? 0;
       pos.y += vel.y * step;
       ground = vel.y <= 0 && (pos.y <= floor || (ground && pos.y - floor < 0.43));
       if (ground) {
@@ -287,16 +294,22 @@ export function createWorld(canvas) {
   const bridge = terraces(scene),
     sky = firmament(scene),
     clock = orrery(scene),
+    firstPavilion = scene.children.length,
     palace = buildPavilions(scene),
+    upper = upperWorld(scene, scene.children.slice(firstPavilion)),
+    double = counterfeit(),
     miniature = automaton(scene);
   // Tempered key light for the miniature and the guests around it.
   const lamp = new THREE.PointLight('#ffd498', 4.7, 5);
   lamp.position.set(1, 2.7, 2.04);
   scene.add(lamp);
   const shortcuts = doorway(scene, -5, -2.9, 0.4);
-  const exit = doorway(scene, 0, -24, 0);
-  exit.root.position.y = 3;
-  exit.root.scale.setScalar(1.28);
+  mosaic(scene);
+  const navigation = new THREE.Scene();
+  // Draw the wayfinding and gate plates after bloom so moonlight cannot erase a name.
+  const navLabel = (_, ...args) => plaque(navigation, ...args);
+  const exit = gildedGate(scene, doorway, navLabel, false),
+    decoy = gildedGate(scene, doorway, navLabel, true);
   const serviceA = doorway(scene, -16, 5.65, PI),
     serviceB = doorway(scene, 16, 5.65, PI);
   const signs = [
@@ -305,13 +318,24 @@ export function createWorld(canvas) {
     [plaque(scene, 'Mirrors', 16.8, 3.1, 0), 'mirror'],
     [plaque(scene, 'Dollhouse', 0, 3.4, 0.6), 'model'],
     [plaque(scene, 'Painted door', -5, 3.93, -2.9), 'shortcut'],
-    [plaque(scene, 'Escape', 0, 8, -23.5), 'exit'],
+    [plaque(scene, 'Gallery', 0, 6, -16), 'north'],
     [plaque(scene, 'To mirrors', -16, 3.9, 5.65), 'service'],
     [plaque(scene, 'To library', 16, 3.9, 5.65), 'service'],
     [plaque(scene, 'Library', -9, 2, 0), 'library'],
     [plaque(scene, 'Mirrors', 9, 2, 0), 'mirror'],
     ...[-16, 16].map((x) => [plaque(scene, 'Gallery', x, 4, -10), 'gallery']),
   ];
+  // Directions are fixed at the approach, even if the facade is off screen.
+  const directions = [
+    plaque(navigation, '‹ Library', 0, 0, 0),
+    plaque(navigation, 'Mirrors ›', 0, 0, 0),
+    plaque(navigation, '‹ Mirrors', 0, 0, 0),
+    plaque(navigation, 'Library ›', 0, 0, 0),
+  ];
+  for (const s of directions) {
+    s.material.depthTest = false;
+    s.renderOrder = 15;
+  }
   // Mark the three wings on the brass compass rose below the model.
   const compass = tex(768, (ctx, w, h) => {
     ctx.translate(w / 2, h / 2);
@@ -413,7 +437,7 @@ export function createWorld(canvas) {
     lastPulse = 0,
     burst = 0,
     shadowAge = 0;
-  function actors(players, ownId, viewId, pose, dt, t) {
+  function actors(players, ownId, viewId, pose, dt, t, variant) {
     for (const [id, o] of cast)
       if (!players.some((q) => q.id === id)) {
         o.label.material.map.dispose();
@@ -439,7 +463,7 @@ export function createWorld(canvas) {
       if (local) o.vel.copy(me.vel);
       else if (dist > 2.6) o.vel.set(0, 0, 0);
       else o.vel.lerp(o.pos.clone().sub(prev).divideScalar(dt), 1 - Math.exp(-12 * dt));
-      const floor = deckHeight(o.pos.x, o.pos.z, true) ?? 0;
+      const floor = deckHeight(o.pos.x, o.pos.z, true, variant) ?? 0;
       const moving = Math.hypot(o.vel.x, o.vel.z) > 0.6;
       o.update(dt, {
         pos: o.pos,
@@ -452,6 +476,7 @@ export function createWorld(canvas) {
         floor,
       });
       o.show(q.online !== false && (q.id !== viewId || arm.dist > 0.76));
+      if (q.impostor) o.shade.visible = false;
       o.label.position.copy(o.pos);
       o.label.position.y += 2.27;
       const size = clamp(cam.position.distanceTo(o.pos) * 0.15, 0.83, 2.4);
@@ -471,8 +496,14 @@ export function createWorld(canvas) {
     const view = state?.players?.find((q) => q.id === state.view && q.online !== false) || local;
     const spying = playing && view.id !== local.id;
     if (playing && !wasPlaying) me.place(local.p, local.yaw || 0, local.pitch ?? 0.1);
-    if (playing && input.warp) me.place(input.warp, local.yaw || 0, local.pitch || -0.07);
-    const pose = me.update(dt, input, !playing || input.freeze || spying, !!state?.open);
+    if (playing && input.warp) {
+      const bounced = input.warp[0] === 0 && input.warp[2] === -2.5;
+      me.place(input.warp, bounced ? 0 : local.yaw || 0, bounced ? -0.07 : (local.pitch ?? -0.07));
+    }
+    const variant = state?.variant ?? 0;
+    const pose = me.update(dt, input, !playing || input.freeze || spying, !!state?.open, variant);
+    const effect = playing ? state.mirage : null;
+    const turning = upper(effect, spying ? view.p : pose.p, dt);
     const fov = playing ? (cam.aspect < 1 ? 80 : 62) : 43;
     cam.fov = fov;
     cam.updateProjectionMatrix();
@@ -499,14 +530,36 @@ export function createWorld(canvas) {
       cam.lookAt(wide ? 6 : 0, wide ? 6.4 : 1.8, -10);
     }
     cam.updateMatrixWorld();
-    actors(players, state?.me, view?.id, pose, dt, t);
+    const impostor = double(effect, players, spying ? view.p : pose.p, dt);
+    actors(impostor ? [...players, impostor] : players, state?.me, view?.id, pose, dt, t, variant);
     const seconds = reduced ? 0 : t;
     clock(seconds);
     sky(seconds);
     palace(seconds);
-    bridge(dt, playing && state.open);
-    const lit = state?.exit && !spying;
-    exit.mat.uniforms.brightness.value = lit ? 1 : 0;
+    bridge(dt, playing && state.open, variant);
+    const lit = !!(playing && (spying ? state.viewExit : state.exit));
+    const gate = state?.gate ?? 4.8;
+    exit(gate, lit, seconds, cam);
+    decoy(-gate, lit && effect?.kind === 'exit', seconds, cam);
+    const atApproach =
+      playing && !spying && Math.abs(pose.p[0]) < 7.4 && pose.p[2] > 3.2 && Math.cos(pose.yaw) > 0.74;
+    const half = cam.aspect * Math.tan((cam.fov * PI) / 360) * 3;
+    for (let i = 0; i < directions.length; i++) {
+      const s = directions[i],
+        side = i % 2 ? 1 : -1;
+      s.visible = atApproach && i >= 2 === turning;
+      if (atApproach) {
+        s.position
+          .set(half * (width < 540 ? 0.69 : 0.78) * side, 0.32 * Math.tan((cam.fov * PI) / 360) * 3, -3)
+          .applyMatrix4(cam.matrixWorld);
+        const w = 2 * half * clamp(128 / width, 0.098, 0.265);
+        s.scale.set(w, w * 0.215, 1);
+      }
+    }
+    for (const i of [0, 2, 8, 9]) {
+      const wing = (i === 0 || i === 8 ? -1 : 1) * (turning ? -1 : 1);
+      signs[i][0].position.x = wing * (i < 3 ? 16.8 : 9);
+    }
     shortcuts.mat.uniforms.brightness.value = 0.48;
     serviceA.root.visible = serviceB.root.visible = !!state?.open;
     serviceA.mat.uniforms.brightness.value = serviceB.mat.uniforms.brightness.value = 0.8;
@@ -517,10 +570,15 @@ export function createWorld(canvas) {
         !spying &&
         d > 1.5 &&
         (id !== 'service' || state.open) &&
-        (id !== 'exit' || lit) &&
+        (id !== 'north' || (state.open && !lit)) &&
+        (id !== 'gallery' || !lit) &&
+        !(atApproach && (id === 'library' || id === 'mirror')) &&
         (id !== 'shortcut' || state.doorReady) &&
-        (index < 8 ? d < (id === 'exit' ? 40 : 23) : d < 14) &&
+        (index < 8 ? d < (id === 'north' ? 38 : 23) : d < 14) &&
         !(index < 3 && d > 14 && index !== 1);
+      if (index === 1 && state?.open && Math.abs(pose.p[0]) < 5 && pose.p[2] > -12) s.visible = false;
+      if (index === 5 && atApproach) s.visible = false;
+      if (index === 4 && atApproach && cam.aspect < 0.8) s.visible = false;
       const sz = clamp(d * (cam.aspect < 1 ? 0.2 : 0.21), 1.12, 4.35);
       s.scale.set(sz, sz * 0.215, 1);
       s.material.color.set(state?.solved?.includes(id) ? '#50faca' : 'white');
@@ -546,6 +604,12 @@ export function createWorld(canvas) {
     wasPlaying = playing;
     if (post) post.render(scene, cam, t, 0);
     else gl.render(scene, cam);
+    if (playing && (atApproach || lit)) {
+      gl.autoClear = false;
+      gl.clearDepth();
+      gl.render(navigation, cam);
+      gl.autoClear = true;
+    }
     return pose;
   }
   return { frame };

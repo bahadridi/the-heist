@@ -1,4 +1,4 @@
-import { decks, ramps, span } from './rules.js';
+import { decks, ramps, span, routes } from './rules.js';
 // Client-side movement history, capped at ~8 minutes. Only the server knows
 // what the actors were really doing until it releases the final log.
 const track = [];
@@ -33,9 +33,15 @@ export function replay(canvas, state, now) {
   c.lineWidth = 0.18;
   c.fillStyle = '#132725';
   c.strokeStyle = '#ae9258';
-  for (const [a, b, n, s] of [...decks, ...ramps, ...(state.open ? [span] : [])]) rect(a, n, b - a, s - n);
+  for (const [a, b, n, s] of [
+    ...decks,
+    ...ramps,
+    ...(routes[state.variant] || []),
+    ...(state.open ? [span] : []),
+  ])
+    rect(a, n, b - a, s - n);
   c.fillStyle = '#f9c875';
-  c.fillRect(-1.5, -24, 3, 0.7);
+  c.fillRect((state.gate || 0) - 1.5, -24, 3, 0.7);
   c.font = '1.8px Georgia';
   c.textAlign = 'center';
   c.fillStyle = '#edcf91';

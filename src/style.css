@@ -718,11 +718,233 @@ body:has(#relay:not([hidden])) #toast {
     font-size: 14px;
     align-items: center;
   }
-  #content:has(#mapArt) p { padding: 4px 0 }
+  #content:has(#mapArt) p {
+    padding: 4px 0;
+  }
   #mapArt {
     grid-row: 1 / span 4;
     max-height: calc(100dvh - 118px);
     margin: 0;
     height: calc(100dvh - 118px);
+  }
+}
+
+/* Stage magic and the paired seal */
+#sealPanel {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
+  background: #031317;
+  padding: max(8px, env(safe-area-inset-top)) 0 max(10px, env(safe-area-inset-bottom));
+  text-align: center;
+}
+#sealArt {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  align-self: stretch;
+}
+#sealPanel header,
+#sealOptions,
+#sealChoices,
+#shadeControl,
+#sealScale {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+#sealPanel header {
+  justify-content: space-between;
+  margin: 0 var(--pad);
+}
+#sealPanel h2 {
+  font-size: clamp(21px, 4vmin, 30px);
+}
+#sealPanel p {
+  font-size: 14px;
+  line-height: 1.3;
+  padding: 4px var(--pad);
+  color: var(--milk);
+}
+#sealPanel button {
+  min-height: 42px;
+  padding: 7px 11px;
+}
+#shadeControl,
+#sealScale {
+  font: 14px system-ui;
+  color: var(--gold);
+  letter-spacing: 0;
+  text-transform: none;
+  margin: 0;
+}
+#sealScale input,
+#shadeControl input {
+  width: min(180px, 43vw);
+  padding: 0;
+  accent-color: var(--gold);
+  touch-action: none;
+  height: 42px;
+  min-height: 42px;
+}
+#repeat {
+  margin: 3px auto 0;
+  padding: 4px 14px;
+}
+#stageGate {
+  color: var(--gold);
+  margin-left: auto;
+}
+#seal {
+  color: var(--aqua);
+}
+#content .cards {
+  display: flex;
+  gap: 5px;
+  margin: 10px 0;
+}
+#content .spell {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  margin: 0;
+  padding: 10px 5px;
+  font:
+    17px/1.15 Georgia,
+    serif;
+  min-height: 105px;
+  border-radius: 44% 44% 4px 4px / 25px 25px 4px 4px;
+  background: linear-gradient(175deg, #244d4e, #071a24);
+  color: var(--milk);
+}
+#content .spell:hover {
+  border-color: var(--gold);
+  filter: brightness(1.3);
+}
+.spell:before {
+  font:
+    38px/1.3 Georgia,
+    serif;
+  color: var(--gold);
+}
+.turn:before {
+  content: '⟳';
+}
+.double:before {
+  content: '♟♟';
+  letter-spacing: -0.25em;
+  padding-right: 0.22em;
+}
+.forge:before {
+  content: '⚿';
+}
+#content .evidence {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin: 8px 0;
+}
+#content .targets {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+#content .targets button {
+  overflow-wrap: anywhere;
+}
+#content:has(.cards),
+#content:has(.targets) {
+  text-align: center;
+}
+#focus:has(#stageGate:not([hidden])) .focusbar h2 {
+  font-size: 21px;
+}
+#focus:has(#stageGate:not([hidden])) ~ #relay {
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 96vw;
+}
+body:has(#focus:not([hidden])) #toast {
+  top: 14%;
+  padding: 5px 10px;
+  font-size: 14px;
+}
+@media (max-width: 550px) {
+  .top {
+    gap: 4px;
+  }
+  .top button {
+    padding: 6px;
+    font-size: 12px;
+    min-height: 44px;
+  }
+  .top #help {
+    width: 36px;
+    min-width: 36px;
+  }
+  .glyph {
+    display: none;
+  }
+  #sealChoices {
+    gap: 3px;
+  }
+  #sealChoices button {
+    padding: 5px 7px;
+    font-size: 13px;
+  }
+  .focusbar h2 {
+    font-size: 20px;
+  }
+  .focusbar button {
+    font-size: 13px;
+    padding: 6px;
+  }
+  #sealScale input {
+    max-width: 32vw;
+  }
+}
+@media (max-height: 430px) {
+  #sealPanel {
+    padding: 4px 0;
+  }
+  #sealPanel p {
+    font-size: 13px;
+    padding: 1px 6px;
+  }
+  #sealPanel h2 {
+    font-size: 21px;
+  }
+  #sealPanel button,
+  #repeat {
+    min-height: 36px;
+    font-size: 13px;
+  }
+  #sealPanel input {
+    height: 36px;
+    min-height: 36px;
+  }
+  #content:has(.cards),
+  #content:has(.targets),
+  #content:has(.evidence) {
+    margin: 5px 0;
+  }
+  #sheet .paper:not(:has(#mapArt)) {
+    padding: 15px 18px;
+  }
+  #sheetTitle {
+    font-size: 24px;
+  }
+  #content .spell {
+    min-height: 86px;
+    padding: 6px 5px;
+  }
+  #content .spell:before {
+    font-size: 30px;
   }
 }

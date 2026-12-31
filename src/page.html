@@ -63,7 +63,8 @@
     <section id="hud" hidden>
       <div class="top">
         <button id="map"><span class="glyph">◇</span> <span id="goal"></span></button>
-        <button id="forge" hidden>Forge</button><button id="help" aria-label="How to play">?</button>
+        <button id="seal" hidden>Seal</button><button id="forge" hidden>Tricks</button
+        ><button id="help" aria-label="How to play">?</button>
       </div>
       <div id="look"></div>
       <div id="stick"><i></i></div>
@@ -74,11 +75,15 @@
     <section id="focus" hidden>
       <div class="focusbar">
         <h2 id="title"></h2>
-        <button id="back">Back</button>
+        <button id="stageGate" hidden>Fake a gate</button><button id="back">Back</button>
       </div>
       <div id="stage"><canvas id="trial"></canvas><canvas id="model" hidden></canvas></div>
       <div id="tools">
         <p id="hint"></p>
+        <label id="shadeControl" hidden
+          >Lower samples <input id="shadeRange" type="range" min="0" max="100" value="0"
+        /></label>
+        <button id="repeat" hidden>Watch again</button>
         <div id="doorActions" class="row" hidden></div>
         <div id="adjust" class="row" hidden>
           <button id="prev" aria-label="Shift left">−</button><button id="piece">Lamp</button
@@ -95,6 +100,20 @@
         </div>
         <div id="content"></div>
       </div>
+    </section>
+    <section id="sealPanel" hidden>
+      <header>
+        <h2>The broken seal</h2>
+        <button id="leaveSeal">Back</button>
+      </header>
+      <p id="sealHint"></p>
+      <canvas id="sealArt"></canvas>
+      <div id="sealOptions">
+        <label id="sealScale">Size <input type="range" id="sealSize" min="50" max="100" value="100" /></label
+        ><button id="whole" hidden>Show both</button>
+      </div>
+      <p id="sealGuess">One guess for a trick and a hint.</p>
+      <div id="sealChoices"></div>
     </section>
     <section id="results" class="center" hidden>
       <div class="paper">
@@ -114,7 +133,7 @@
     </div>
     <div id="toast" role="status" hidden></div>
     <div id="link" hidden>Reconnecting…</div>
-    <button id="sound" aria-label="Toggle sound">Sound on</button>
+    <button id="sound" aria-label="Toggle sound">Sound off</button>
     <script type="module">
       /*GAME*/
     </script>

@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { Batch, G, tex, bakeLight } from './kit.js';
-import { decks, ramps, span } from './rules.js';
+import { decks, ramps, span, sidePaths, pathHeight } from './rules.js';
 
 const pi = Math.PI,
   brass = '#c99447',
@@ -100,7 +100,8 @@ export function terraces(scene) {
   }
   // Interlocking outer balustrades keep both stair approaches unobstructed.
   for (const q of [-1, 1]) {
-    rail(q * 2, -4, q * 8, -4, 0);
+    rail(q * 2, -4, q * 3.5, -4, 0);
+    rail(q * 6.5, -4, q * 8, -4, 0);
     rail(q * 8, -4, q * 8, -2, 0);
     rail(q * 8, 2, q * 8, 12, 0);
     for (const z of [-2, 2]) rail(q * 8, z, q * 10, z, 0);
@@ -164,12 +165,26 @@ export function terraces(scene) {
       box(batch, x, y + 0.01, z, 2.5, 0.016, d, '#803450', 'carpet');
       for (const q of [-1, 1]) {
         box(batch, x + q * 1.19, y + 0.025, z, 0.04, 0.015, d, brass);
-        if (i % 3 === 0) put(batch, G.cyl(0.06, 0.08, 0.87, 8), x + q * 1.94, y + 0.435, z, brass);
+        if ((lit || q * x > 0 || Math.abs(z + 10) > 1.6) && i % 3 === 0)
+          put(batch, G.cyl(0.06, 0.08, 0.87, 8), x + q * 1.94, y + 0.435, z, brass);
       }
     }
     const len = Math.hypot(3, s - n);
-    for (const q of [-1, 1])
-      put(batch, G.box(0.11, 0.12, len), x + q * 1.94, 2.4, (s + n) / 2, brass, [Math.atan2(3, s - n), 0, 0]);
+    for (const q of [-1, 1]) {
+      if (lit || q * x > 0)
+        put(batch, G.box(0.11, 0.12, len), x + q * 1.94, 2.4, (s + n) / 2, brass, [Math.atan2(3, s - n), 0, 0]);
+      else
+        for (const dy of [-1, 1])
+          put(
+            batch,
+            G.box(0.11, 0.12, len * 0.3),
+            x + q * 1.94,
+            2.4 + dy * 1.05,
+            (s + n) / 2 - dy * (s - n) * 0.35,
+            brass,
+            [Math.atan2(3, s - n), 0, 0],
+          );
+    }
   }
   ramps.forEach((r) => flight(b, r, false));
   flight(dynamic, span, true);
@@ -177,8 +192,70 @@ export function terraces(scene) {
   b.build(scene, opt);
   dynamic.build(stairs, opt);
   bakeLight(lamps);
+  // Parquet floats on illuminated ribs. Both entrance and landing line up with
+  // terrain height used by the authoritative movement check.
+  const walks = sidePaths.map((pieces, i) => {
+    const g = new T.Group(),
+      beam = new Batch(),
+      end = new T.Group(),
+      guard = new Batch(),
+      side = i === 0 ? -1 : 1;
+    scene.add(g, end);
+    for (const [a, e, n, s] of pieces) {
+      const surface = new T.PlaneGeometry(e - a, s - n, 12, 12);
+      surface.rotateX(-pi / 2);
+      surface.translate((a + e) / 2, 0, (s + n) / 2);
+      const p = surface.attributes.position;
+      for (let j = 0; j < p.count; j++) p.setY(j, pathHeight(p.getX(j), p.getZ(j)));
+      surface.computeVertexNormals();
+      const panel = new T.Mesh(
+        surface,
+        new T.MeshStandardMaterial({ color: '#126368', roughness: 0.38, metalness: 0.32, side: T.DoubleSide }),
+      );
+      panel.receiveShadow = true;
+      g.add(panel);
+    }
+    function edge(x, z, X, Z, lit) {
+      const a = new T.Vector3(x, pathHeight(x, z), z),
+        b = new T.Vector3(X, pathHeight(X, Z), Z);
+      const mid = a.clone().lerp(b, 0.5),
+        geo = G.box(lit ? 0.055 : 0.09, lit ? 0.045 : 0.18, a.distanceTo(b));
+      geo.lookAt(b.clone().sub(a));
+      put(
+        beam,
+        geo,
+        mid.x,
+        mid.y + (lit ? 0.035 : -0.06),
+        mid.z,
+        lit ? 'white' : brass,
+        undefined,
+        lit ? 'ice' : 'plain',
+      );
+    }
+    for (const [x, z, X, Z] of [
+      [3.5, -4, 3.5, -11.5],
+      [6.5, -4, 6.5, -8.5],
+      [3.5, -11.5, 6.5, -11.5],
+      [6.5, -11.5, 14, -11.5],
+      [6.5, -8.5, 14, -8.5],
+    ]) {
+      for (const lit of [true, false]) edge(x * side, z, X * side, Z, lit);
+    }
+    for (let j = 0; j < 10; j++) {
+      edge(3.5 * side, -4 - j * 0.75, 6.5 * side, -4 - j * 0.75, false);
+      edge((6.5 + j * 0.75) * side, -8.5, (6.5 + j * 0.75) * side, -11.5, false);
+    }
+    for (const h of [0.22, 0.9]) box(guard, side * 5, h, -4, 3, 0.1, 0.1, brass);
+    beam.build(g, opt);
+    guard.build(end, opt);
+    return { g, end };
+  });
   let raised = 0;
-  return (dt, open) => {
+  return (dt, open, variant = 0) => {
+    walks.forEach(({ g, end }, i) => {
+      g.visible = variant === i || variant === 2;
+      end.visible = !g.visible;
+    });
     raised = open ? Math.min(1, raised + dt * 1.8) : 0;
     stairs.visible = raised > 0;
     stairs.position.y = -4 * (1 - raised) ** 3;

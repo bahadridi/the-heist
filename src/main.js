@@ -1,10 +1,11 @@
+import { stagecraft, interactable, promptFor } from './stagecraft.js';
 import { record, replay, resetFilm } from './replay.js';
 import { drawGhost } from './ghost.js';
 import { createWorld } from './world.js';
 import { createModel } from './model.js';
 import { drawDoor } from './door.js';
 import { drawTrial, hints } from './trials.js';
-import { spots, wings, near, decks, ramps, span } from './rules.js';
+import { spots, wings, decks, ramps, span, routes } from './rules.js';
 
 const $ = (id) => document.getElementById(id);
 const show = (id, yes) => {
@@ -77,7 +78,7 @@ function toast(text, ms = 3100) {
   toastTimer = setTimeout(() => show('toast', false), ms);
 }
 // Short physical cues, generated locally after a gesture.
-let sound = true,
+let sound = false,
   ac;
 function wake() {
   if (!sound) return;
@@ -151,7 +152,7 @@ function connect() {
       toast(m.text, 4800);
     } else if (m.t === 's') receive(m);
     else if (m.t === 'warp') input.warp = m.p;
-    else if (m.t === 'note') toast(m.text);
+    else if (m.t === 'note') toast(m.text, state?.trial ? 950 : 3100);
   };
   sock.onclose = (e) => {
     if (sock !== ws || !join) return;
@@ -218,6 +219,7 @@ function syncScreens() {
   show('tools', !watch);
   show('sound', !phase);
   if (!play || watch || state.panel) show('sheet', false);
+  if (!play) show('sealPanel', false);
   if (!play) show('relay', false);
   if (phase === 'over') {
     const names = state.winners.map((id) => player(id)?.name).join(' & ');
@@ -256,7 +258,7 @@ function receive(next) {
     }
     if (changed && state.phase === 'play') {
       cue(174, 0.8);
-      toast('Library left · Mirrors right · Take either staircase up to the gallery.', 4200);
+      toast('Find two tricks. The brass compass always tells the truth.', 4200);
     }
     if (changed && state.phase === 'over') {
       cue(820, 1.5);
@@ -279,6 +281,7 @@ function receive(next) {
         );
     }
   }
+  magic.sync(state, prev);
   if (state.phase === 'lobby') {
     const stamp = JSON.stringify(state.players.map((p) => [p.id, p.name, p.online, p.color])) + state.host;
     if (stamp !== $('guests').dataset.stamp) {
@@ -345,8 +348,8 @@ function receive(next) {
         ? 'Open the dollhouse'
         : 'Solve two wings · ' + state.solved.length + '/2',
   );
-  show('forge', !!state.charges.length && state.players.some((p) => p.id !== state.me && p.online));
-  write('forge', 'Forge · ' + state.charges.length);
+  show('forge', true);
+  write('forge', state.charges.length ? 'Tricks · ' + state.charges.length : 'Tricks');
 }
 $('stop').onclick = () => send({ t: 'unwatch' });
 $('back').onclick = () => send({ t: 'close' });
@@ -369,10 +372,10 @@ $('help').onclick = () => {
   const root = sheet(
     'The rules',
     `
- <p><strong>1. Learn two tricks.</strong> Walk into any two wings. Use the glowing mark, drag the image into alignment, then release. Check the map by tapping your objective.</p>
- <p><strong>2. Lie or investigate.</strong> Forge a shortcut for a friend. A real painted door solves half a trick. Inspect a fake to catch its maker and borrow their eyes for 10 seconds. Fooling or catching earns one free dollhouse alignment per game.</p>
+ <p><strong>1. Learn two tricks.</strong> Walk into any two wings. Step onto a glowing mark. Each race mixes motion, memory, colour and perspective. Check the map by tapping your objective.</p>
+ <p><strong>2. Lie or investigate.</strong> Open Tricks to stage an illusion or call a bluff. Join opposite seal halves with a friend to earn a trick. A real painted door solves half a trick. Inspect a fake to catch its maker and borrow their eyes for 10 seconds. Fooling or catching earns one free dollhouse alignment per game.</p>
  <p><strong>The travelling ghost.</strong> The first guest sees a key or a rose. Guess right for an extra forgery. A wrong guess rewards the witness.</p>
- <p><strong>3. Build your way out.</strong> Return to the south terrace. Line up the lamp, balcony and stairs in the model. Escape through the north arch before your friends.</p>
+ <p><strong>3. Build your way out.</strong> Return to the south terrace. Line up the lamp, balcony and stairs in the model. Stage a false gate before your last adjustment. Study the eye on the north gate before crossing.</p>
  <p>Move with your left thumb or WASD. Drag to look. Use E to interact, Space to jump and M for the map. Arrow keys also adjust puzzles.</p>`,
   );
   button(root, sound ? 'Mute effects' : 'Enable sound', () => {
@@ -386,7 +389,7 @@ $('map').onclick = () => {
     'The Orrery',
     `<svg id="mapArt" viewBox="-248 -285 496 422">
  <g stroke="#daa95a" stroke-width="1.6">
- ${[...decks, ...ramps, ...(state.open ? [span] : [])]
+ ${[...decks, ...ramps, ...routes[state.variant ?? 0], ...(state.open ? [span] : [])]
    .map(
      ([a, b, n, z, y]) =>
        '<rect x="' +
@@ -425,32 +428,11 @@ $('map').onclick = () => {
  <g transform="translate(${Math.max(-260, Math.min(260, pose.p[0] * 10))},${pose.p[2] * 10}) rotate(${(-pose.yaw * 180) / Math.PI})"><path d="M0 -16L10 9 0 5 -10 9Z" stroke="#002f37" stroke-width="2" fill="white"/></g></svg>
  <p>White arrow · you &nbsp; / &nbsp; Gold · stations</p>
  <p><strong>Tricks learned</strong> &nbsp; ${state.solved.map(cap).join(' · ') || 'None yet'}</p>
- <p>${state.bonus ? 'One free alignment earned. ' : ''}${state.exit ? 'Cross the skybridge to the north arch.' : state.solved.length >= 2 ? 'Open the dollhouse on the south terrace.' : 'Both side stairs lead to the upper gallery. The dollhouse opens the skybridge.'}</p>`,
+ <p>${state.bonus ? 'One free alignment earned. ' : ''}${state.exit ? 'Cross the skybridge to the north arch.' : state.solved.length >= 2 ? 'Open the dollhouse on the south terrace.' : 'The green paths change each race. Follow them to the upper gallery.'}</p>`,
   );
   button(root, 'How to play', () => $('help').click());
 };
-$('forge').onclick = () => {
-  const root = sheet(
-    'Behind the walls',
-    '<p>Plant a false shortcut in a friend’s painted door, to the left of the dollhouse. Convince them to use it before it fades in 90 seconds.</p><p><strong>Choose a trick</strong></p>',
-  );
-  let trick = state.charges[0];
-  const choices = state.charges.map((w) =>
-    button(root, { gallery: 'Split seam', library: 'False scale', mirror: 'Mirror hinge' }[w], () => {
-      trick = w;
-      choices.forEach((b, i) => b.classList.toggle('chosen', state.charges[i] === w));
-    }),
-  );
-  choices[0]?.classList.add('chosen');
-  const line = document.createElement('p');
-  line.textContent = 'Choose a guest to plant the forgery';
-  root.append(line);
-  for (const p of state.players.filter((p) => p.online && p.id !== state.me))
-    button(root, p.name, () => {
-      send({ t: 'forge', target: p.id, wing: trick });
-      show('sheet', false);
-    });
-};
+const magic = stagecraft({ get: () => state, show, write, button, sheet, send, toast, cue });
 const tests = {
   library: ['Sidestep', 'Does the base slide off its threshold?'],
   gallery: ['Lens', 'Does the centre seam split?'],
@@ -563,19 +545,19 @@ pointerPad(
   'trial',
   () => {},
   (_, dx, dy) => {
-    if (!wings.includes(state?.panel) || state.watch) return;
+    if (!wings.includes(state?.panel) || state.watch || state.trial) return;
     const size = Math.max(150, Math.min($('trial').clientWidth, $('trial').clientHeight) * 0.75);
     if (!state.assist) values[0] = clamp(values[0] + dx / size);
     values[1] = clamp(values[1] + dy / size);
     change(false);
   },
   () => {
-    if (wings.includes(state?.panel)) change(true);
+    if (wings.includes(state?.panel) && !state.trial) change(true);
   },
 );
 $('jump').onpointerdown = () => (input.jump = true);
 function use() {
-  if (!here || !pose || state?.panel || state?.watch || !$('sheet').hidden) return;
+  if (!$('sealPanel').hidden || !here || !pose || state?.panel || state?.watch || !$('sheet').hidden) return;
   send({ t: 'move', ...pose });
   send({ t: 'use', at: here });
 }
@@ -585,13 +567,13 @@ addEventListener('keydown', (e) => {
   if (state?.phase !== 'play' || e.ctrlKey || e.altKey || e.metaKey) return;
   const k = e.key.toLowerCase();
   if (k === 'escape') {
-    if (!$('sheet').hidden) show('sheet', false);
+    if (!$('sealPanel').hidden || !$('sheet').hidden) magic.close();
     else if (state.watch) send({ t: 'unwatch' });
     else if (state.panel) send({ t: 'close' });
     else $('help').click();
     return;
   }
-  if (state.watch) return;
+  if (state.watch || !$('sealPanel').hidden) return;
   if (k === 'm' && !state.panel && !e.repeat) {
     if ($('sheet').hidden) $('map').click();
     else show('sheet', false);
@@ -599,6 +581,10 @@ addEventListener('keydown', (e) => {
   }
   if (!$('sheet').hidden) return;
   if (state.panel) {
+    if (state.trial) {
+      if (!e.repeat && /^[1-4]$/.test(k)) magic.pick(Number(k) - 1, state.trial.nonce);
+      return;
+    }
     if (!k.startsWith('arrow') || state.panel === 'door') return;
     e.preventDefault();
     const idx = k === 'arrowleft' || k === 'arrowright' ? 0 : 1;
@@ -623,7 +609,7 @@ const ghostCtx = apparition.getContext('2d');
 let wasGhost = false;
 for (const item of ['key', 'rose']) $(item).onclick = () => send({ t: 'guess', item });
 function haunt(now) {
-  const g = state?.ghost;
+  const g = $('sealPanel').hidden ? state?.ghost : null;
   const active = g && g.progress >= 0 && g.progress <= 1;
   show('apparition', active);
   if (active) {
@@ -685,6 +671,8 @@ function focused(dt, now) {
       proofSeen = true;
       if ($('expose')) $('expose').disabled = false;
     }
+  } else if (state.trial) {
+    magic.draw(ctx, w, h, state.trial, now / 1000);
   } else {
     drawTrial(ctx, w, h, state.panel, values, state.targets, now / 1000);
     if (values.every((v, i) => Math.abs(v - state.targets[i]) <= 0.055)) {
@@ -703,6 +691,7 @@ let last = 0,
   backgroundTime = -500;
 function frame(now) {
   haunt(now);
+  magic.paintSeal();
   const dt = Math.min(0.09, (now - last) / 1000 || 0.016);
   last = now;
   const play = state?.phase === 'play';
@@ -718,7 +707,7 @@ function frame(now) {
     input.z = stickY + Number(keys.has('w')) - Number(keys.has('s'));
     input.turn = dt * 2.3 * (Number(keys.has('arrowright')) - Number(keys.has('arrowleft')));
     input.dy += dt * 290 * (Number(keys.has('arrowdown')) - Number(keys.has('arrowup')));
-    input.freeze = !play || !online || !!state.watch || !$('sheet').hidden;
+    input.freeze = !play || !online || !!state.watch || !$('sheet').hidden || !$('sealPanel').hidden;
     pose = world.frame(dt, state, input);
     input.dx = input.dy = 0;
     input.jump = false;
@@ -728,17 +717,10 @@ function frame(now) {
         send({ t: 'move', ...pose });
         lastMove = now;
       }
-      here = Object.keys(spots).find(
-        (at) =>
-          near(pose.p, at) &&
-          !state.solved.includes(at) &&
-          (!at.startsWith('pass') || state.open) &&
-          (at !== 'door' || state.doorReady) &&
-          (at !== 'model' || (state.solved.length >= 2 && !state.exit)) &&
-          (at !== 'exit' || state.exit),
-      );
+      here = interactable(state, pose.p);
       show('use', !!here);
-      if (here) write('use', actions[here] + (matchMedia('(pointer:fine)').matches ? ' · E' : ''));
+      if (here)
+        write('use', promptFor(state, here, actions) + (matchMedia('(pointer:fine)').matches ? ' · E' : ''));
     }
   }
   requestAnimationFrame(frame);

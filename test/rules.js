@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { handle, seat, snapshot, table, tick } from '../match.js';
 import { spots } from '../src/rules.js';
 import { exerciseSockets } from './duel.js';
+import { testTricks } from './tricks.js';
 
 // Deterministic simulation clock. Move to each station through actual hall doors.
 let t = 0;
@@ -33,6 +34,24 @@ function walk(p, ...route) {
 function solve(p, wing) {
   use(p, wing);
   assert.equal(state(p).panel, wing);
+  complete(p, wing);
+}
+
+function complete(p, wing) {
+  if (state(p).trial) {
+    const q = state(p).trial;
+    drag(p, [0, 0]);
+    assert.equal(state(p).trial.nonce, q.nonce);
+    for (let step = q.step; step < 2; step++) {
+      const trial = state(p).trial;
+      assert.equal(trial.step, step);
+      if (trial.kind === 'change') t += 5.2;
+      cmd(p, 'pick', { index: trial.target, nonce: trial.nonce });
+    }
+    assert(state(p).solved.includes(wing));
+    assert.equal(state(p).panel, null);
+    return;
+  }
   const { targets } = state(p);
   drag(p, [0, 0]);
   assert(!state(p).solved.includes(wing));
@@ -81,9 +100,10 @@ assert.deepEqual(state(a).log, []);
 walk(a, 'model', 'mirror');
 use(a, 'mirror');
 assert.deepEqual(state(b).targets, state(a).targets);
+assert.deepEqual(state(b).trial, state(a).trial);
 drag(b, state(a).targets);
 assert.equal(state(a).panel, 'mirror');
-drag(a, state(a).targets);
+complete(a, 'mirror');
 t += 10;
 tick(room, t);
 assert.equal(state(b).view, b.id);
@@ -99,7 +119,7 @@ cmd(c, 'door', { choice: 'enter' });
 assert.equal(state(a).bonus, true);
 assert.equal(state(c).assist, false);
 assert.deepEqual(c.p, spots[state(c).panel]);
-drag(c, state(c).targets);
+complete(c, state(c).panel);
 
 assert.equal(state(b).doorReady, false);
 use(b, 'door');
@@ -119,7 +139,10 @@ use(b, 'door');
 cmd(b, 'door', { choice: 'enter' });
 assert.equal(state(b).assist, true);
 const trial = state(b);
-drag(b, [0, trial.targets[1]]);
+if (trial.trial) {
+  assert.equal(trial.trial.step, 1);
+  complete(b, trial.panel);
+} else drag(b, [0, trial.targets[1]]);
 assert(state(b).solved.includes(trial.panel));
 console.log('OK  real/forged door transfer and locked shortcut axis');
 
@@ -142,7 +165,7 @@ use(a, 'passSouth');
 assert.deepEqual(a.p, spots.passWest);
 use(a, 'passWest');
 assert.deepEqual(a.p, spots.passSouth);
-walk(a, 'mirror', 'model', [0, 0, -4], [0, 3, -14], 'exit');
+walk(a, 'mirror', 'model', [0, 0, -4], [0, 3, -14], [state(a).gate, 3, -23]);
 use(a, 'exit');
 tick(room, t);
 assert.equal(state(a).phase, 'over');
@@ -162,7 +185,7 @@ for (const p of [a, b]) {
   walk(p, 'model');
   use(p, 'model');
   drag(p, state(p).targets);
-  walk(p, [0, 0, -4], [0, 3, -14], 'exit');
+  walk(p, [0, 0, -4], [0, 3, -14], [state(p).gate, 3, -23]);
 }
 use(b, 'exit');
 use(a, 'exit');
@@ -210,6 +233,7 @@ tick(room, t);
 assert.equal(state(a).charges.length, 1);
 assert.equal(state(a).ghost, null);
 console.log('OK  travelling ghost, hidden item, one guess and bluff rewards');
+testTricks();
 await exerciseSockets();
 
 // An incoming win can be processed just after the current frame timestamp.
